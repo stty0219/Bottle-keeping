@@ -1,7 +1,94 @@
 // 記一筆／編輯：計算機鍵盤、分類列、存檔
 function openAdd(type){
-  draft={type:type||'expense',amount:'',expr:'',catId:null,date:today(),note:'',mode:'pct',target:S.buckets[0]?.id,from:S.buckets[0]?.id,to:S.buckets[1]?.id||S.buckets[0]?.id};
+  const lc=lastCur(); // v46: the currency last used on this device, if it is still in the ledger's list
+  draft={type:type||'expense',amount:'',expr:'',catId:null,date:today(),note:'',mode:'pct',target:S.buckets[0]?.id,from:S.buckets[0]?.id,to:S.buckets[1]?.id||S.buckets[0]?.id,
+    cur:ledgerCurrencies().includes(lc)?lc:'TWD'};
+  fxLoad(draft);
   openSheet(addHtml());
+}
+/* ---------- v46 外幣：幣別按鈕、換算結果、手動修改匯率或台幣金額 ---------- */
+// the draft's foreign currency (only expenses can use one), or null for TWD
+const dCur=d=>d&&d.type==='expense'&&d.cur&&d.cur!=='TWD'?d.cur:null;
+// rate for a new record (or 重新取得匯率): shows the saved latest rate at once, then the date's rate when the service has it
+function fxLoad(d){
+  const cur=d.cur;if(!cur||cur==='TWD'){d.fx=null;return}
+  const tok=d.fxTok=(d.fxTok||0)+1,c=fxCache(),r=c.rates&&c.rates[cur];
+  d.fx={rate:r||null,date:r?c.date:null,manual:false,twd:null,src:r?'latest':'none',loading:true};
+  fxResolve(cur,d.date||today()).then(x=>{
+    if(draft!==d||d.fxTok!==tok)return; // the sheet was closed, or the rate was changed by hand meanwhile
+    d.fx={rate:x.rate,date:x.date,manual:false,twd:null,src:x.src,past:!!x.past,stale:!!x.stale,loading:false};
+    syncAmount();
+  });
+}
+function curOptions(){
+  const l=['TWD',...ledgerCurrencies()];
+  if(draft&&draft.cur&&!l.includes(draft.cur))l.push(draft.cur); // editing a record whose currency was removed from the list
+  return l;
+}
+function curBtnHtml(){
+  const fc=dCur(draft);
+  return `<button type="button" class="curbtn${fc?' fx':''}" data-action="cur" aria-label="幣別：${esc(fc?fxName(fc):'台幣')}，點選切換"><b>${esc(fc?fxSym(fc):'$')}</b><small>${esc(fc||'TWD')}</small></button>`;
+}
+function curPickerHtml(){
+  const c=fxCache();
+  return `<div class="pkhead"><button data-action="catback" aria-label="返回">‹ 返回</button><b>選擇幣別</b></div>
+    <div class="curlist">${curOptions().map(k=>`<button class="curopt" data-action="curpick" data-c="${esc(k)}" aria-pressed="${(dCur(draft)||'TWD')===k}">
+      <b>${esc(k==='TWD'?'$':fxSym(k))}</b><span>${esc(k==='TWD'?'台幣':fxName(k))}<small>${esc(k)}</small></span>
+      <small class="r">${k==='TWD'?'':c.rates&&c.rates[k]?'1 = $'+fxRateText(c.rates[k]):'尚無匯率'}</small></button>`).join('')}</div>
+    <p class="note">要使用其他幣別，到設定頁「幣別」新增。</p>`;
+}
+function curTap(){
+  const l=curOptions();
+  if(l.length<2){toast('到設定頁「幣別」新增外幣後，就可以記外幣支出');return}
+  if(l.length===2){setCur(dCur(draft)?'TWD':l[1]);return}
+  draft.view='cur';sheetRender();
+}
+function setCur(c){
+  const d=draft;if(!d)return;
+  d.cur=c||'TWD';d.view=null;d.fxEdit=false;
+  fxLoad(d);sheetRender();syncAmount();
+}
+// switching away from 支出 with a foreign amount: carry over the TWD amount
+function setType(t){
+  const d=draft;
+  if(t!=='expense'&&dCur(d)){d.expr=d.amount||'';d.cur='TWD';d.fx=null;d.fxEdit=false}
+  d.type=t;d.view=null;sheetRender();
+}
+function fxSumHtml(){
+  const d=draft,fc=dCur(d);if(!fc)return '';
+  const f=d.fx||{},editing=d.editId||d.editShared;
+  if(!f.rate)return `<button type="button" class="fxline warn" data-action="fxedit" aria-expanded="${!!d.fxEdit}">${f.loading?'取得匯率中…':'還沒有匯率，點這裡手動輸入'}</button>`;
+  const amt=d.orig>0?fxAmount(d.orig,f):0;
+  const notes=[];
+  if(f.loading)notes.push('更新匯率中…');
+  else if(f.src==='latest'&&f.past)notes.push('沒有這一天的匯率，先使用目前的匯率，可以點上方修改');
+  else if(f.src==='latest'&&f.stale)notes.push(`目前無法取得新的匯率，使用 ${fxMD(f.date)} 的匯率`);
+  return `<button type="button" class="fxline" data-action="fxedit" aria-expanded="${!!d.fxEdit}">≈ ${money(amt)}<span>（匯率 ${fxRateText(f.rate)}${f.date?'・'+fxMD(f.date):''}${f.manual?'・<b>手動</b>':''}）</span><i aria-hidden="true">✎</i></button>
+    ${notes.length?`<p class="fxnote">${notes.join('<br>')}</p>`:''}${editing&&!f.loading?`<button type="button" class="fxre" data-action="fxre">重新取得匯率</button>`:''}`;
+}
+function fxEditHtml(){
+  const d=draft,f=d.fx||{},fc=dCur(d);
+  return `<div class="fxedit" id="fxEd"><label class="f">匯率（1 ${esc(fxName(fc))} = 幾台幣）<input type="text" inputmode="decimal" id="fxRate" value="${f.rate?f.rate:''}" placeholder="例如 0.2083" autocomplete="off"></label>
+    <label class="f">台幣金額<input type="text" inputmode="numeric" id="fxTwd" value="${d.orig>0&&f.rate?fxAmount(d.orig,f):''}" placeholder="${d.orig>0?'':'先輸入外幣金額'}" autocomplete="off"></label>
+    <p class="note">修改台幣金額時，匯率會依「台幣 ÷ 外幣」重新計算。手動修改的匯率會標示「手動」。</p></div>`;
+}
+function fxBoxHtml(){return dCur(draft)?`<div class="fxbox"><div id="fxSum">${fxSumHtml()}</div>${draft.fxEdit?fxEditHtml():''}</div>`:''}
+// refresh the conversion line and whichever manual field isn't being typed in
+function fxLineUpdate(){
+  const s=document.getElementById('fxSum');if(s)s.innerHTML=fxSumHtml();
+  const d=draft,f=d&&d.fx,a=document.activeElement;if(!f)return;
+  const r=document.getElementById('fxRate'),t=document.getElementById('fxTwd');
+  if(r&&a!==r)r.value=f.rate||'';
+  if(t&&a!==t)t.value=d.orig>0&&f.rate?fxAmount(d.orig,f):'';
+}
+function fxMark(d){d.fxTok=(d.fxTok||0)+1;return Object.assign({},d.fx,{manual:true,src:'manual',loading:false,past:false,stale:false,date:d.date||today()})}
+function fxSetRate(v){
+  const d=draft,r=parseFloat(v);if(!d||!(r>0))return;
+  d.fx=Object.assign(fxMark(d),{rate:fxSig(r,6),twd:null});syncAmount();
+}
+function fxSetTwd(v){
+  const d=draft,n=Math.round(parseFloat(v));if(!d||!(n>0)||!(d.orig>0))return;
+  d.fx=Object.assign(fxMark(d),{rate:fxRateFromTwd(d.orig,n),twd:n});syncAmount();
 }
 function focusAmount(){}
 /* calculator: expression like "120+85×2", evaluated with × ÷ before + − */
@@ -24,18 +111,25 @@ function evalExpr(x){
 const fmtNum=s=>{const [i,dec]=s.split('.');return (i?Number(i).toLocaleString('zh-TW'):'0')+(dec!==undefined?'.'+dec:'')};
 const fmtExpr=x=>x.replace(/\d+\.?\d*|\.\d+/g,m=>fmtNum(m)).replace(/([+−×÷])/g,' $1 ');
 function amountInner(){
-  const x=draft.expr||'',r=evalExpr(x);
+  const x=draft.expr||'',r=evalExpr(x),fc=dCur(draft);
   const show=hasOp(x)?fmtExpr(x):'';
   let res;
-  if(!x)res='<div class="res num empty">$0</div>';
-  else if(r===null)res=`<div class="res num">${hasOp(x)?'—':'$'+fmtNum(x)}</div>`;
+  if(!x)res=`<div class="res num empty">${fc?esc(fxFmt(fc,0)):'$0'}</div>`;
+  else if(r===null)res=`<div class="res num">${hasOp(x)?'—':esc(fc?fxSym(fc):'$')+fmtNum(x)}</div>`;
+  else if(fc)res=`<div class="res num">${Math.round(r*100)/100!==r?'<small>≈</small>':''}${r<0?'−':''}${esc(fxFmt(fc,Math.abs(Math.round(r*100)/100)))}</div>`;
   else res=`<div class="res num">${Math.round(r)!==r?'<small>≈</small>':''}${r<0?'−':''}$${Math.abs(Math.round(r)).toLocaleString('zh-TW')}</div>`;
   return `<div class="expr num">${esc(show)}</div>${res}`;
 }
 function syncAmount(){
-  const r=evalExpr(draft.expr||'');
-  draft.amount=r!==null&&Math.round(r)>0?String(Math.round(r)):'';
+  if(!draft)return;
+  const r=evalExpr(draft.expr||''),fc=dCur(draft);
+  if(fc){ // the calculator holds the foreign amount; amount is always TWD
+    draft.orig=r!==null&&r>0?Math.round(r*100)/100:0;
+    const a=draft.orig?fxAmount(draft.orig,draft.fx):0;
+    draft.amount=a>0?String(a):'';
+  }else draft.amount=r!==null&&Math.round(r)>0?String(Math.round(r)):'';
   const a=document.getElementById('amtBox');if(a)a.innerHTML=amountInner();
+  fxLineUpdate();
   updateHint();
 }
 function updateKeypad(){
@@ -75,6 +169,8 @@ function pressKey(k){
     else if(!cur&&k==='00')x+='0';
     else x+=k;
   }
+  // a new foreign amount is converted again with the kept rate (a TWD amount typed by hand only fits the old amount)
+  if(draft.fx&&evalExpr(x)!==evalExpr(draft.expr||''))draft.fx.twd=null;
   draft.expr=x;syncAmount();
 }
 // category strip: most used first, plus whatever is selected, then 「全部」
@@ -104,9 +200,9 @@ function catPickerHtml(){
 }
 function sheetRender(){
   const b=document.getElementById('sheetBody');if(!b||!draft)return;
-  b.innerHTML=draft.view==='cats'?catPickerHtml():addHtml();
+  b.innerHTML=draft.view==='cats'?catPickerHtml():draft.view==='cur'?curPickerHtml():addHtml();
   const sh=document.getElementById('sheet');sh.classList.toggle('haskp',!!document.getElementById('kp'));sh.classList.remove('kp-hide');
-  if(draft.view!=='cats')updateHint();
+  if(!draft.view)updateHint();
 }
 // a category key is a personal category id, or 'jc:<jarId>:<catId>' for a shared jar's own category
 function resolveCat(key){
@@ -138,7 +234,8 @@ function addHtml(){
   }
   const so=d.editShared&&d.editShared.orig;
   return `${editing?`<h2 style="margin:0 0 ${so?'4px':'12px'}">編輯紀錄</h2>`:''}${so?`<p class="note" style="margin:0 0 12px">${esc(byLine(so))}</p>`:''}${d.editShared?'':`<div class="seg">${seg}</div>`}
-  <button type="button" class="amount" id="amtBox" data-action="kpshow" aria-label="金額">${amountInner()}</button>
+  ${d.type==='expense'?`<div class="amtrow">${curBtnHtml()}<button type="button" class="amount" id="amtBox" data-action="kpshow" aria-label="金額">${amountInner()}</button></div>${fxBoxHtml()}`
+    :`<button type="button" class="amount" id="amtBox" data-action="kpshow" aria-label="金額">${amountInner()}</button>`}
   ${body}
   <p class="hint" id="hint"></p>
   <div class="row2"><label class="f">日期<input type="date" id="date" value="${d.date}"></label><label class="f">${d.type==='income'?'來源':'備註'}<input type="text" id="note" value="${esc(d.note)}" placeholder="${d.type==='income'?'例如：薪水':'選填'}"></label></div>
@@ -160,6 +257,9 @@ function updateHint(){
         msg=`「<b>${esc(b.name)}</b>」只剩 ${money(own)}，超出的 <span class="neg">${money(amt-own)}</span> 會由「<b>${esc(cv.name)}</b>」墊付`;
       else msg=`從「<b>${esc(nameOf(id))}</b>」扣除，扣完剩 <span class="${after<0?'neg':''}">${money(after)}</span>${after<0?'（會超支）':''}`}
     else msg='選一個分類';
+    const fc=dCur(d); // v46: a foreign amount needs a rate, and must come to at least $1
+    if(fc&&!(d.fx&&d.fx.rate)){ok=false;msg=d.fx&&d.fx.loading?'取得匯率中…':'還沒有匯率，請點上方的換算結果，手動輸入匯率'}
+    else if(fc&&d.orig>0&&amt<1){ok=false;msg='換算成台幣後不到 $1，無法記下'}
   }else if(d.type==='income'){
     if(amt>0){
       let a;
@@ -197,6 +297,10 @@ function saveDraft(){
   const date=d.date||today(),note=(d.note||'').trim();
   const c=d.type==='expense'?resolveCat(d.catId):null;
   if(d.type==='expense'&&!c)return;
+  // v46: a foreign expense keeps the rate it was recorded with; amount stays the TWD amount used by every calculation
+  const fc=dCur(d);if(fc&&!(d.fx&&d.fx.rate))return;
+  const fxf=fc?fxFields(fc,d.orig,d.fx):null;
+  if(d.type==='expense')setLastCur(fc||'TWD');
   if(c&&c.shared){ // goes into the shared jar
     if(!cloudOn()){toast('需要登入才能記到共用罐');return}
     const me=myUid(),same=!!oldS&&oldS.jid===c.jid,o=oldS&&oldS.orig;
@@ -207,7 +311,8 @@ function saveDraft(){
     let doc;
     if(o){ // v45: editing keeps the recorder; only the last edit is kept
       const f=[];
-      if(o.amount!==amt)f.push('amount');
+      const fxSame=(o.currency||'TWD')===(fc||'TWD')&&(!fxf||(o.origAmount===fxf.origAmount&&o.rate===fxf.rate&&!!o.rateManual===fxf.rateManual));
+      if(o.amount!==amt||!fxSame)f.push('amount');
       if(!same||(o.catKey||'')!==c.key)f.push('cat');
       if(o.date!==date)f.push('date');
       if((o.note||'')!==note)f.push('note');
@@ -218,12 +323,13 @@ function saveDraft(){
       if(o.byName!=null)doc.byName=o.byName;
       if(f.includes('amount'))doc.prevAmount=o.amount;
     }else doc={kind:'expense',amount:amt,date,note,by:me,byName:myName(),emoji:c.emoji,catName:c.name,catKey:c.key,split,ts:Date.now()};
+    if(fxf)Object.assign(doc,fxf);
     jarTxnRef(c.jid,id).set(doc).catch(e=>toast('共用罐儲存失敗：'+(e.code||'')));
     if(oldS&&oldS.jid!==c.jid)jarTxnRef(oldS.jid,oldS.id).delete().catch(()=>{});
     if(oldP)removeTxn(oldP.id);
   }else{
     const base={id:oldP?oldP.id:uid(),ts:oldP?oldP.ts:Date.now(),type:d.type,amount:amt,date,note};
-    if(d.type==='expense'){base.catId=c.key;base.bucketId=c.bucketId}
+    if(d.type==='expense'){base.catId=c.key;base.bucketId=c.bucketId;if(fxf)Object.assign(base,fxf)}
     else if(d.type==='income'){base.mode=d.mode;if(d.mode==='one')base.target=d.target}
     else{if(d.from===d.to||(isSJ(d.from)&&isSJ(d.to)))return;base.from=d.from;base.to=d.to}
     if((isSJ(base.target)||isSJ(base.from)||isSJ(base.to))&&!cloudOn()){toast('需要登入才能使用共用罐');return}
@@ -232,13 +338,19 @@ function saveDraft(){
   }
   closeSheet();render();toast(oldP||oldS?'已儲存變更':'已記下');
 }
+// editing a foreign record: the calculator shows the foreign amount, and the saved rate is kept
+function fxDraftFrom(d,t){
+  if(!isFx(t))return;
+  const f=fxFromTxn(t);d.cur=f.cur;d.orig=f.orig;d.fx=f.fx;d.expr=String(f.orig);
+}
 function openTx(id){
   const t=S.txns.find(x=>x.id===id);if(!t)return;
   const b0=S.buckets[0]?.id,b1=S.buckets[1]?.id||b0;
   draft={editId:t.id,type:t.type,amount:String(t.amount),date:t.date,note:t.note||'',
     catId:t.type==='expense'&&resolveCat(t.catId)?t.catId:null,
     mode:t.type==='income'?(t.mode||'pct'):'pct',target:(t.type==='income'&&t.target)||b0,
-    from:t.from||b0,to:t.to||b1,keepSJ:[t.from,t.to,t.target].filter(isSJ)};
+    from:t.from||b0,to:t.to||b1,keepSJ:[t.from,t.to,t.target].filter(isSJ),cur:'TWD'};
+  fxDraftFrom(draft,t);
   openSheet(addHtml());
 }
 function openShared(jid,id){
@@ -246,7 +358,8 @@ function openShared(jid,id){
   const me=myUid();
   if(t.by===me&&id.startsWith('m_')&&S.txns.find(x=>x.id===id.slice(2))){openTx(id.slice(2));return}
   if(t.kind==='expense'){ // v45: any member can edit a shared expense
-    draft={editShared:{jid,id,ts:t.ts,split:t.split,orig:t},type:'expense',amount:String(t.amount),date:t.date,note:t.note||'',catId:resolveCat(t.catKey)?t.catKey:null,mode:'pct'};
+    draft={editShared:{jid,id,ts:t.ts,split:t.split,orig:t},type:'expense',amount:String(t.amount),date:t.date,note:t.note||'',catId:resolveCat(t.catKey)?t.catKey:null,mode:'pct',cur:'TWD'};
+    fxDraftFrom(draft,t);
     if(lockedJar()&&(resolveCat(draft.catId)||{}).jid!==jid)draft.catId=null;
     openSheet(addHtml());return;
   }

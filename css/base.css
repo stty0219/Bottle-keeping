@@ -1,6 +1,7 @@
 /* 共用：配色變數、版面、按鈕與表單元件、底部分頁、提示訊息、動態效果設定 */
 :root{
   --bg:#E8EDF1;--surface:#F7F9FB;--ink:#16202B;--muted:#5F6E7C;--line:#CFD8E0;--neg:#C2412D;--chip:#DDE4EA;
+  --fx:#B45309; /* v46: 外幣支出的幣別按鈕，避免忘記切回台幣 */
   --num:"Sora","Noto Sans TC",system-ui,sans-serif;
   --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
   box-sizing:border-box;
@@ -8,9 +9,9 @@
   padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--bg:#10161C;--surface:#1A222A;--ink:#E6ECF1;--muted:#8D9BA8;--line:#2A3540;--neg:#F07A62;--chip:#243039}
+  :root:not([data-theme="light"]){--bg:#10161C;--surface:#1A222A;--ink:#E6ECF1;--muted:#8D9BA8;--line:#2A3540;--neg:#F07A62;--chip:#243039;--fx:#F0A35E}
 }
-:root[data-theme="dark"]{--bg:#10161C;--surface:#1A222A;--ink:#E6ECF1;--muted:#8D9BA8;--line:#2A3540;--neg:#F07A62;--chip:#243039}
+:root[data-theme="dark"]{--bg:#10161C;--surface:#1A222A;--ink:#E6ECF1;--muted:#8D9BA8;--line:#2A3540;--neg:#F07A62;--chip:#243039;--fx:#F0A35E}
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55;-webkit-tap-highlight-color:transparent;min-height:100%}

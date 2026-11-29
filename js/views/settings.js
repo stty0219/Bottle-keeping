@@ -65,6 +65,33 @@ function catGroupsHtml(){
   return {html,n};
 }
 
+/* v46: currencies that can be chosen for an expense (the ledger's list, synced); TWD is always there */
+function currencyHtml(){
+  const list=ledgerCurrencies(),c=fxCache();
+  const rows=list.map(k=>`<div class="cur-item"><b class="num">${esc(fxSym(k))}</b><span>${esc(fxName(k))}<small>${esc(k)}</small></span>
+    <span class="cur-r num">${c.rates&&c.rates[k]?'1 = $'+fxRateText(c.rates[k]):'尚無匯率'}</span>
+    <button class="icon-btn" data-action="curdel" data-c="${esc(k)}" aria-label="刪除${esc(fxName(k))}">✕</button></div>`).join('');
+  const avail=fxSupported().filter(k=>!list.includes(k));
+  const opt=k=>`<option value="${esc(k)}">${esc(fxName(k))}（${esc(k)}）</option>`;
+  const common=FX_COMMON.filter(k=>avail.includes(k)),rest=avail.filter(k=>!FX_COMMON.includes(k));
+  return `<p class="note" style="margin-top:0">記支出時，可以在金額旁的幣別按鈕切換成這些外幣，會依當時的匯率換算成台幣；之後匯率變動不會影響已記下的紀錄。收入與轉移只能用台幣。</p>
+  <div class="cur-list">${rows||'<p class="note">還沒有外幣，只能記台幣。</p>'}</div>
+  <label class="f" style="margin-top:12px">新增幣別<select data-edit="curadd"><option value="">選擇幣別…</option>
+    ${common.length?`<optgroup label="常用">${common.map(opt).join('')}</optgroup>`:''}${rest.length?`<optgroup label="其他">${rest.map(opt).join('')}</optgroup>`:''}</select></label>
+  <p class="note">刪除幣別後，過去的紀錄照常顯示，只是新紀錄不能再選這個幣別。</p>
+  <p class="note fx-src">${c.date?`匯率日期：${esc(c.date)}${c.day===today()?'':'（尚未更新）'}`:'還沒有取得過匯率'}・每天最多更新一次・匯率來源：<a href="${FX_SRC}" target="_blank" rel="noopener">exchange-api</a>（僅供參考）
+    <button class="tbtn" data-action="fxnow">立即更新</button></p>`;
+}
+function addCurrency(k){
+  if(!k||k==='TWD')return;
+  const l=ledgerCurrencies().slice();if(l.includes(k))return;
+  S.currencies=l.concat([k]);persist();render();toast(`已新增${fxName(k)}`);
+  fxRefresh().then(()=>renderIfSettings()); // no rate saved today yet: fetch, so the new currency shows its rate
+}
+function delCurrency(k){
+  S.currencies=ledgerCurrencies().filter(x=>x!==k);persist();render();
+  toast(`已刪除${fxName(k)}，過去的紀錄不受影響`);
+}
 function settingsView(){
   const open=new Set(setOpenKeys()),sec=(k,t,s,b,h)=>setSection(k,t,s,b,h,open.has(k));
   const ex=excessBucket(),sw=sweepBucket(),exName=esc(ex?.name||'');
@@ -117,6 +144,7 @@ function settingsView(){
   <p class="note" style="margin:0">收入不足計畫時，會依各罐計畫金額等比例分配。</p></div>`)
   +sec('cats','支出分類',`${cats.n} 個`,'',`<p class="note" style="margin-top:0">選了分類，就會自動從對應的罐子扣錢。按住左側的 ≡ 可以在同一個罐子內拖拉調整順序。</p>
   <div class="cgrps">${cats.html}</div>`)
+  +sec('cur','幣別',ledgerCurrencies().join('、')||'只有台幣','',currencyHtml())
   +sec('data','資料',cloudOn()?'已同步':'只存在這台裝置','',`<p class="note" style="margin-top:0">${cloudOn()?'資料已同步到雲端，這台裝置也保留一份，離線時照常可用。':'資料只存在這台裝置的瀏覽器中。換手機或清除瀏覽器資料前，請先匯出備份，或登入帳號開啟雲端同步。'}</p>
   <div class="filters">
   <button class="ghost" data-action="export">匯出備份</button>

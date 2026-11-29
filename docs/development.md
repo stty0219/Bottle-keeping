@@ -91,6 +91,7 @@ test/
     spending-grade.test.js  個人支出（#19）、評等
     migrate.test.js         舊資料轉換
     invariant.test.js       不變量（固定種子的隨機帳本）
+    currency.test.js        外幣（v46）：換算與四捨五入、保存的匯率、計算一律用台幣、手動修改台幣金額、沒有網路時的快取匯率（匯率服務用替身，不呼叫真的服務）
   boot.test.js          用 jsdom 載入完整的 index.html，確認啟動沒有錯誤、三個分頁都能顯示
 ```
 
