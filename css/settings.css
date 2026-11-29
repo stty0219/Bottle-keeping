@@ -79,3 +79,11 @@
 .cgrp-add{margin-top:8px}
 .set-item.cat-item.crow{grid-template-columns:24px 48px minmax(0,1fr) minmax(0,1fr) 36px}
 .set-item.cat-item.crow.jc{grid-template-columns:24px 48px minmax(0,1fr) 36px}
+/* v46 幣別 */
+.cur-item{display:grid;grid-template-columns:34px 1fr auto 36px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.cur-item b{font-size:18px;text-align:center}
+.cur-item span small{margin-left:6px;font-size:12px;color:var(--muted)}
+.cur-r{font-size:13px;color:var(--muted)}
+.fx-src{font-size:12px}
+.fx-src a{color:inherit}
+.fx-src .tbtn{min-height:0;padding:2px 4px;font-size:12px;text-decoration:underline}

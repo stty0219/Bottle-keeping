@@ -8,7 +8,14 @@ document.addEventListener('click',e=>{
   switch(a){
     case 'open-add':openAdd('expense');break;
     case 'close':closeSheet();break;
-    case 'type':draft.type=el.dataset.t;draft.view=null;sheetRender();break;
+    case 'type':setType(el.dataset.t);break;
+    // v46 外幣
+    case 'cur':curTap();break;
+    case 'curpick':setCur(el.dataset.c);break;
+    case 'fxedit':draft.fxEdit=!draft.fxEdit;sheetRender();if(draft.fxEdit){const r=document.getElementById(draft.fx&&draft.fx.rate?'fxTwd':'fxRate');if(r)r.focus()}break;
+    case 'fxre':fxLoad(draft);syncAmount();break;
+    case 'curdel':delCurrency(el.dataset.c);break;
+    case 'fxnow':fxRefresh(true).then(c=>{renderIfSettings();toast(c.day===today()?'已更新匯率':'目前無法取得匯率，請稍後再試')});break;
     case 'kp':pressKey(el.dataset.k);break;
     case 'kpshow':{const a=document.activeElement;if(a&&a.blur)a.blur();document.getElementById('sheet').classList.remove('kp-hide');break}
     case 'catall':draft.view='cats';sheetRender();document.getElementById('sheet').scrollTop=0;break;
@@ -125,6 +132,8 @@ document.addEventListener('input',e=>{
   if(draft){
     if(t.id==='amt'){t.value=t.value.replace(/[^0-9]/g,'');draft.amount=t.value;updateHint();return}
     if(t.id==='note'){draft.note=t.value;return}
+    if(t.id==='fxRate'){fxSetRate(t.value);return}
+    if(t.id==='fxTwd'){fxSetTwd(t.value);return}
   }
   const ed=t.dataset.edit;if(!ed||ed==='bcarry'||ed==='bkind'||ed==='bgoal')return; // bgoal applies on change, not while typing
   if(ed==='jname'||ed==='jcemoji'||ed==='jcname'){
@@ -144,6 +153,7 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='importFile'&&t.files[0]){importData(t.files[0]);t.value='';return}
   if(t.id==='rptFile'){if(t.files&&t.files.length)rptAddFiles(t.files);t.value='';return}
+  if(t.dataset.edit==='curadd'){addCurrency(t.value);return}
   if(t.id==='lm'||t.id==='hm'){listMonth=t.value||curMonth();listCat=null;resetPie();render();return}
   if(t.dataset.edit==='bcarry'){const b=bucketById(t.dataset.id);if(b&&!isSave(b)){b.carry=t.checked;persist()}render();return} // spending jars only
   if(t.dataset.edit==='bgoal'){ // v44: empty or 0 = no goal; a new goal is judged afresh (render() → checkGoals())
@@ -160,7 +170,10 @@ document.addEventListener('change',e=>{
     if(t.value==='save'){b.kind='save';b.carry=true}else{b.kind='spend';b.carry=false}
     persist();render();return}
   if(draft){
-    if(t.id==='date'){draft.date=t.value;updateHint();return}
+    if(t.id==='date'){ // v46: a new foreign record follows the date's rate; an existing one keeps its saved rate (重新取得匯率 to change)
+      draft.date=t.value;
+      if(dCur(draft)&&!draft.editId&&!draft.editShared&&!(draft.fx&&draft.fx.manual)){fxLoad(draft);syncAmount()}
+      updateHint();return}
     if(t.id==='mode'){draft.mode=t.value;document.getElementById('tgtWrap').classList.toggle('hidden',t.value!=='one');updateHint();return}
     if(t.id==='tgt'){draft.target=t.value;updateHint();return}
     if(t.id==='from'){draft.from=t.value;updateHint();return}

@@ -43,7 +43,7 @@ flowchart LR
   - 快取名稱是 `fenguan-<版本>`。版本來自 `index.html` 註冊時帶的 `sw.js?v=<APP_VERSION>`，所以 `sw.js` 本身不用改版本號。
   - 安裝時預先快取 `CORE` 清單中的檔案（App 啟動需要的所有檔案）。
   - 自己網域的檔案一律**網路優先**，並向伺服器驗證（`cache:'no-cache'`），避免 `index.html`、`css/`、`js/` 混用不同版本；離線時才使用快取。
-  - 只快取自己網域、字型（Google Fonts）與 Firebase SDK（`www.gstatic.com`）。Firebase 的登入與資料連線一律直接走網路。
+  - 只快取自己網域、字型（Google Fonts）與 Firebase SDK（`www.gstatic.com`）。Firebase 的登入與資料連線、匯率服務（v46，`cdn.jsdelivr.net`、`*.currency-api.pages.dev`）一律直接走網路。
 - **新版本偵測（`js/notify.js`）**：啟動 8 秒後，以及 App 回到前景時（最多每 15 分鐘一次），讀取線上的 `js/config.js` 比對 `APP_VERSION`；版本不同時，通知鈴鐺提示重新載入。
 
 ---
@@ -74,7 +74,7 @@ flowchart TB
 | 層 | 主要檔案 |
 |---|---|
 | 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
-| 計算核心 | `calc.js`（評等在 `summary.js`） |
+| 計算核心 | `calc.js`（評等在 `summary.js`）；外幣換算 `currency.js`（v46） |
 | 狀態與同步 | `state.js`、`cloud.js`、`shared-jars.js`、`account.js`、`report.js` |
 | 平台 | `sw.js`、`config.js`、`changelog.js`、`notify.js`、`setup.js`、`init.js` |
 
@@ -116,6 +116,7 @@ docs/                  專案文件
 | `setup.js` | 舊資料轉換 `migrate()`、`migrateAlloc()`；防止雙指縮放；動態效果設定 |
 | `notify.js` | 通知鈴鐺（目前版本的更新內容、v36 轉換說明、回報通知）、新版本偵測 |
 | `init.js` | 啟動流程 `init()`、匯出／還原備份、匯出 CSV |
+| `currency.js` | 外幣（v46）：匯率的取得與保存（`fxRefresh()`、`fxHist()`、`fxResolve()`）、換算與四捨五入（`fxConvert()`、`fxRateFromTwd()`、`fxAmount()`）、幣別名稱與符號、`migrateCurrencies()`。見下方[外幣與匯率](#外幣與匯率v46) |
 | `calc.js` | 計算核心：罐子類型（`isSave()`、`carries()`）、計畫分配、共用罐撥款、結轉、月底結算、超支墊付、共用罐超支平分；`migrateCover()`、`migrateKind()`、`migrateJarPlan()`、`migrateJarOwner()` |
 | `views/home.js` | `render()`、總覽頁、儲蓄目標（`goalView()`、`checkGoals()`，v44）；以及明細與總覽共用的紀錄清單 `monthItems()`、`jarSpendItems()`、`sharedExpenseItems()` |
 | `views/list.js` | 明細頁：紀錄列、月初結算、本月超支墊付、圓餅圖、搜尋 |
@@ -139,7 +140,7 @@ docs/                  專案文件
 ```
 firebase-config.js → Firebase SDK（app、auth、firestore compat）
 → js/config.js → changelog.js → state.js → cloud.js → shared-jars.js → account.js
-→ setup.js → notify.js → init.js → calc.js → views/home.js → views/list.js
+→ setup.js → notify.js → init.js → calc.js → currency.js → views/home.js → views/list.js
 → views/settings.js → summary.js → dev.js → report.js → sheet.js → color.js
 → entry.js → ui.js → reorder.js → main.js
 ```
@@ -206,6 +207,7 @@ flowchart TB
 | `jarOwnerV36` | v36 共用罐所屬罐子轉換（`migrateJarOwner()`）已完成的旗標 |
 | `jarOwnerNote` | 轉換時改掉的墊付設定說明 `{at, items[]}`，顯示在通知面板 |
 | `shelfOrder[]` | 總覽的罐子順序（含共用罐 `sj:<jarId>`） |
+| `currencies[]` | 已新增的外幣代碼（v46），例如 `['JPY']`。沒有這個欄位時由 `migrateCurrencies()` 補上日幣；使用者刪光了就是空陣列。台幣一律可以選，不在清單中 |
 | `myColors[]` | 我的顏色（色碼，最多 16 個；個人罐子與共用罐的顏色面板共用） |
 | `gradeRules` | 評等條件 `{sRate, aRate, bMaxOver}`；`null` 時使用預設值 |
 | `sumTheme` | 月結算風格 id |
@@ -227,10 +229,22 @@ flowchart TB
 | `type` | 其他欄位 |
 |---|---|
 | `income` | `mode`：`'pct'` 依每月計畫分配；`'one'` 全部放入 `target` |
-| `expense` | `catId`、`bucketId` |
+| `expense` | `catId`、`bucketId`；外幣支出另有外幣欄位（見下方） |
 | `transfer` | `from`、`to`（v36 起不能選共用罐；舊紀錄可能是 `sj:<jarId>`） |
 
 `id` 以 `sj:` 開頭的值代表共用罐（`isSJ()`、`sjId()`）。
+
+**外幣欄位（v46）**：個人支出與共用罐的 `expense` 使用外幣時才有，沒有 `currency` 就是台幣。
+
+| 欄位 | 說明 |
+|---|---|
+| `currency` | 幣別代碼，例如 `'JPY'` |
+| `origAmount` | 外幣金額（最多 2 位小數） |
+| `rate` | 1 單位外幣兌換的台幣（6 位有效數字） |
+| `rateDate` | 匯率日期（`YYYY-MM-DD`）；手動修改時是紀錄的日期 |
+| `rateManual` | 是否為手動修改的匯率 |
+
+`amount` 仍是台幣金額（`round(origAmount × rate)`，手動修改台幣金額時就是輸入的數字），所有計算只看 `amount`（見 [calculation-rules.md](calculation-rules.md#10-外幣支出v46)）。舊版（v45 以前）的裝置編輯外幣紀錄時，會把它存成一般的台幣紀錄（台幣金額不變）。
 
 ### localStorage
 
@@ -248,6 +262,8 @@ flowchart TB
 | `fenguan-memclosed` | 帳號與共用中收合的成員區塊 |
 | `fenguan-sumsort` | 月結算分類排行的排序方式 |
 | `fenguan-colors` | v28 的「最近使用」顏色，只在轉入「我的顏色」時讀取 |
+| `fenguan-fx` | 匯率（v46）：`{date, day, rates, hist}`。`date` 是匯率日期、`day` 是這台裝置最後一次取得成功的日期、`rates` 是 `{JPY: 1 日圓的台幣, …}`；`hist` 是查過的歷史匯率 `{日期: {date, rates}}`，最多保留 30 天份 |
+| `fenguan-cur` | 這台裝置上次記支出使用的幣別（v46）；不在帳本的幣別清單中時改用台幣 |
 
 ### Firestore
 
@@ -261,7 +277,7 @@ reports/{reportId}                 App 內回報
 reports/{reportId}/images/{n}      回報的圖片
 ```
 
-**`ledgers/{ledgerId}`**：`name`、`owner`、`members[]`（只有本人）、`createdAt`、`updatedAt`，以及 `S` 中會同步的欄位（`buckets`、`categories`、`allocMode`、`excessTo`、`sweepTo`、`remainderId`、`jarPlan`、`shelfOrder`、`gradeRules`、`sumTheme`、`themeText`、`myColors`、`jarOwnerV36`、`jarOwnerNote`、`kindV43`、`kindNote`、`gradeComments`）。
+**`ledgers/{ledgerId}`**：`name`、`owner`、`members[]`（只有本人）、`createdAt`、`updatedAt`，以及 `S` 中會同步的欄位（`buckets`、`categories`、`allocMode`、`excessTo`、`sweepTo`、`remainderId`、`jarPlan`、`shelfOrder`、`gradeRules`、`sumTheme`、`themeText`、`myColors`、`jarOwnerV36`、`jarOwnerNote`、`kindV43`、`kindNote`、`gradeComments`、`currencies`）。
 
 **`jars/{jarId}`**：`owner`、`members[]`、`memberInfo{uid: {name, email}}`、`name`、`color`、`categories[]`（共用分類 `{id, emoji, name}`，陣列順序即顯示順序，在設定頁「支出分類」管理）、`createdAt`、`updatedAt`。v45 起所有成員都能修改 `name`、`color`、`categories`；`owner`、`members`、`memberInfo` 依原本的規則（邀請、退出、移除成員）。
 
@@ -269,7 +285,7 @@ reports/{reportId}/images/{n}      回報的圖片
 
 | `kind` | 說明 | 寫入者與文件 id |
 |---|---|---|
-| `expense` | 共用支出；另有 `emoji`、`catName`、`catKey`、`split`（記錄當下的成員人數）、`ts`，被修改過時另有修改紀錄（見下方） | 記錄者新增，任意 id；v45 起任何成員都能修改、刪除 |
+| `expense` | 共用支出；另有 `emoji`、`catName`、`catKey`、`split`（記錄當下的成員人數）、`ts`，外幣支出另有外幣欄位（同個人紀錄，v46），被修改過時另有修改紀錄（見下方） | 記錄者新增，任意 id；v45 起任何成員都能修改、刪除 |
 | `contrib` | 每月撥款；`src`、`srcId` = 所屬罐子的名稱與 id | 各成員自己的裝置，`contrib_{uid}_{月份}` |
 | `cover` | 共用罐超支時自己的份額；`src`、`srcId` = 墊付的罐子 | 各成員自己的裝置，`cover_{uid}_{月份}` |
 | `in` | 舊的轉入，或「全部放入一罐」放進共用罐的收入 | 由個人紀錄 mirror，`m_{個人紀錄 id}` |
@@ -283,7 +299,7 @@ reports/{reportId}/images/{n}      回報的圖片
 |---|---|
 | `editedBy`、`editedByName` | 最後修改的人 |
 | `editedAt` | 最後修改的時間（ms） |
-| `editedFields[]` | 這次改了哪些欄位：`amount` 金額、`cat` 分類、`date` 日期、`note` 備註 |
+| `editedFields[]` | 這次改了哪些欄位：`amount` 金額（含幣別、外幣金額、匯率，v46）、`cat` 分類、`date` 日期、`note` 備註 |
 | `prevAmount` | 這次有改金額時，修改前的金額；沒改金額就不存這個欄位 |
 
 - 編輯時 `by`、`byName`、`ts`、`split` 維持原值；分類沒變時，保留原本存下的 `emoji`、`catName`。
@@ -329,6 +345,7 @@ reports/{reportId}/images/{n}      回報的圖片
 | `migrateJarOwner()` | `calc.js` | v36：從當月起 `coverBy = src`，過去月份不變；改到的設定記在 `jarOwnerNote` |
 | `migrateTheme()` | `summary.js` | v22 的 `gradeComments` 轉入 `themeText.classic`（還原備份時不執行） |
 | `migrateColors()` | `color.js` | v28 本機的「最近使用」顏色轉入 `myColors` |
+| `migrateCurrencies()` | `currency.js` | v46：帳本沒有 `currencies` 時補上 `['JPY']`；空陣列維持不變 |
 | `migrateSharedCats()` | `shared-jars.js` | v34：扣共用罐（`sj:<jarId>`）的個人分類，轉成該共用罐的共用分類；已不是成員時改扣第一個個人罐子。只在共用罐清單由伺服器確認後執行 |
 
 ---
@@ -362,6 +379,20 @@ sequenceDiagram
   Y->>Y: 從所屬罐子扣除自己的份額，不足時由該罐子的 coverBy 墊付
   Note over P,Y: 對方的 App 也會計算並寫入對方自己的份額，沒有寫入的成員會標示「尚未墊付」
 ```
+
+---
+
+## 外幣與匯率（v46）
+
+- **匯率來源**：[fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api)。免費、不需要金鑰、允許瀏覽器直接呼叫（CORS），授權為 CC0（不需要標示來源，設定頁仍註明來源）。每天更新一次，有 2024-03-02 起的歷史匯率，包含台幣。
+  - 讀取 `twd.min.json`（1 台幣 = x 外幣），換算成 1 外幣 = 1/x 台幣。一次請求就有所有幣別。
+  - 主要網址 `cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{latest|YYYY-MM-DD}/v1/currencies/twd.min.json`，失敗時改用 `{latest|YYYY-MM-DD}.currency-api.pages.dev/v1/currencies/twd.min.json`。
+  - 以歐洲央行資料為基礎的服務（例如 Frankfurter）沒有台幣，不能使用。
+  - Service Worker 不快取、不攔截這兩個網域（不在 `CACHE_HOSTS` 中）。
+- **取得時機**：啟動 3 秒後（帳本有外幣時）、打開記帳表單或切換幣別時；**每天最多成功取得一次**（`fenguan-fx` 的 `day` 是今天就不再取得）。失敗或沒有網路時使用最近一次的匯率，表單標示匯率日期；從來沒取得過時，提示手動輸入匯率。
+- **補記過去的支出**（日期早於最新匯率的日期）：查當天的歷史匯率並存起來；服務沒有那一天時使用最新的匯率，並提示可以手動修改。修改新紀錄的日期會重新查匯率（手動修改過的除外）；既有的紀錄修改日期時維持原本的匯率。
+- **幣別清單**：帳本的 `currencies`（跟著帳本同步），在設定頁「幣別」新增或刪除。可以新增的是匯率服務有、而且是通行法定貨幣（`Intl.supportedValuesOf('currency')`）的幣別，排除加密貨幣、貴金屬與已停用的貨幣。刪除幣別不影響過去的紀錄；編輯使用已刪除幣別的紀錄時，仍可以保留原本的幣別。
+- **顯示**：紀錄列顯示外幣金額（`¥1,200`），下方小字 `≈ $250`；合計、每日支出使用台幣。編輯畫面顯示外幣金額、匯率、匯率日期，手動修改過時標示「手動」。CSV 多了幣別、外幣金額、匯率三欄（`金額` 欄仍是台幣）。
 
 ---
 

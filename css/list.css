@@ -54,3 +54,6 @@ li.swipe .tx{position:relative;z-index:1;background:var(--bg);transition:transfo
 .del-act{position:absolute;top:0;right:0;bottom:1px;width:84px;display:flex}
 .del-act button{flex:1;border:0;background:var(--neg);color:#fff;font-weight:700;font-size:15px}
 @media (prefers-reduced-motion:reduce){li.swipe .tx{transition:none}}
+/* v46 外幣支出：外幣金額，下方小字為台幣 */
+.tx .amt.fx{text-align:right;line-height:1.25}
+.tx .amt .fxs{display:block;font-size:11px;font-weight:500;color:var(--muted)}

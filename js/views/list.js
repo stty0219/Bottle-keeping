@@ -96,12 +96,12 @@ function sharedRow(t,noSwipe,inAll){
     ?`${esc(j.name||'共用罐')}・${esc(byLine(t))}${t.note?'｜'+esc(t.note):''}`
     :`${esc(j.name||'共用罐')}（共用）・${extra}${t.kind==='expense'?esc(byLine(t))+'・你的份額 '+money(myShare(t)):esc(who)}`;
   return `<li${canDel?` class="swipe"`:''}>${canDel?delAct(ref):''}<button class="tx" data-action="stx" data-jid="${t.jid}" data-id="${esc(t.id)}"><span class="ic">${ic}</span><span class="mid"><div class="t1">${esc(t1)}</div>
-    <div class="t2"><span class="dot" style="background:${j.color||'#999'}"></span>${t2}</div></span><span class="amt num ${cls}">${sign}${money(t.amount)}</span></button></li>`;
+    <div class="t2"><span class="dot" style="background:${j.color||'#999'}"></span>${t2}</div></span><span class="amt num ${cls}${isFx(t)?' fx':''}">${isFx(t)?fxAmtHtml(t,sign):sign+money(t.amount)}</span></button></li>`;
 }
 function sortTx(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)}
 function txRow(t){
   let ic='💵',t1='',t2='',amt='',cls='';
-  if(t.type==='expense'){const c=catById(t.catId);const b=bucketById(t.bucketId);ic=c?c.emoji:'🧾';t1=c?c.name:'已刪除分類';t2=`<span class="dot" style="background:${b?b.color:'#999'}"></span>${esc(b?b.name:'—')}${t.note?'｜'+esc(t.note):''}`;amt='−'+money(t.amount)}
+  if(t.type==='expense'){const c=catById(t.catId);const b=bucketById(t.bucketId);ic=c?c.emoji:'🧾';t1=c?c.name:'已刪除分類';t2=`<span class="dot" style="background:${b?b.color:'#999'}"></span>${esc(b?b.name:'—')}${t.note?'｜'+esc(t.note):''}`;amt=isFx(t)?fxAmtHtml(t,'−'):'−'+money(t.amount);if(isFx(t))cls='fx'}
   else if(t.type==='income'){t1=t.note||'收入';t2=(t.mode==='one'?'全部放入・':'依計畫・')+Object.entries(incAlloc(t)).filter(([,v])=>v).map(([k,v])=>`${esc(nameOf(k))} ${money(v)}`).join('、');amt='+'+money(t.amount);cls='in'}
   else{ic='🔁';t1=`${nameOf(t.from)} → ${nameOf(t.to)}`;t2=t.note?esc(t.note):'罐子間轉移';amt=money(t.amount)}
   return `<li class="swipe">${delAct('p:'+t.id)}<button class="tx" data-action="tx" data-id="${t.id}"><span class="ic">${ic}</span><span class="mid"><div class="t1">${esc(t1)}</div><div class="t2">${t2}</div></span><span class="amt num ${cls}">${amt}</span></button></li>`;

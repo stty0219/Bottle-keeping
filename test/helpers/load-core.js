@@ -20,6 +20,7 @@ const FILES = [
   'js/shared-jars.js',   // myUid()、jarsList()、jarName()、desiredMirrors()
   'js/setup.js',         // migrate()、migrateAlloc()
   'js/calc.js',          // 計算核心
+  'js/currency.js',      // 外幣：換算、匯率的取得與保存（v46）
   'js/views/home.js',    // saveView()、goalView()、checkGoals()
   'js/summary.js',       // monthData()、gradeOf()
   'js/reorder.js',       // shelfPos()（sharedSpend()、jarsList() 會用到）
@@ -105,6 +106,10 @@ function loadCore() {
     state: () => plain(run('S')),
     // stats() 的結果：{bucketId: {...}}
     stats: (month, excludeId) => call('stats', excludeId || null, month || CUR),
+    // 匯率服務的替身（v46）：fn(url) 回傳 {ok, status, json()} 或丟出錯誤；不傳時等同沒有網路。測試中不會呼叫真的服務
+    setFetch(fn) { sandbox.fetch = fn || (async () => { throw new Error('offline'); }); },
+    // 這台裝置的 localStorage（替身）
+    storage: store,
   };
   return api;
 }
