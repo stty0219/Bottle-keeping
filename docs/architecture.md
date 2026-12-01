@@ -75,7 +75,7 @@ flowchart TB
 |---|---|
 | 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
 | 計算核心 | `calc.js`（評等在 `summary.js`）；外幣換算 `currency.js`（v46） |
-| 狀態與同步 | `state.js`、`cloud.js`、`shared-jars.js`、`account.js`、`report.js` |
+| 狀態與同步 | `state.js`、`cloud.js`、`shared-jars.js`、`account.js`、`report.js`；固定收支 `recurring.js`（v47） |
 | 平台 | `sw.js`、`config.js`、`changelog.js`、`notify.js`、`setup.js`、`init.js` |
 
 ### 檔案
@@ -117,6 +117,7 @@ docs/                  專案文件
 | `notify.js` | 通知鈴鐺（目前版本的更新內容、v36 轉換說明、回報通知）、新版本偵測 |
 | `init.js` | 啟動流程 `init()`、匯出／還原備份、匯出 CSV |
 | `currency.js` | 外幣（v46）：匯率的取得與保存（`fxRefresh()`、`fxHist()`、`fxResolve()`）、換算與四捨五入（`fxConvert()`、`fxRateFromTwd()`、`fxAmount()`）、幣別名稱與符號、`migrateCurrencies()`。見下方[外幣與匯率](#外幣與匯率v46) |
+| `recurring.js` | 固定收支（v47）：產生邏輯 `recurringDue()`（純函式）、檢查與產生 `recurringCheck()`、待確認 `recPending()`、略過 `recSkip()`、鈴鐺的新紀錄 `recNew()`、設定頁的列表與總覽／明細的待確認區塊、`migrateRecurring()`。表單的設定欄位、新增與修改設定在 `entry.js`。見下方[固定收支](#固定收支v47) |
 | `calc.js` | 計算核心：罐子類型（`isSave()`、`carries()`）、計畫分配、共用罐撥款、結轉、月底結算、超支墊付、共用罐超支平分；`migrateCover()`、`migrateKind()`、`migrateJarPlan()`、`migrateJarOwner()` |
 | `views/home.js` | `render()`、總覽頁、儲蓄目標（`goalView()`、`checkGoals()`，v44）；以及明細與總覽共用的紀錄清單 `monthItems()`、`jarSpendItems()`、`sharedExpenseItems()` |
 | `views/list.js` | 明細頁：紀錄列、月初結算、本月超支墊付、圓餅圖、搜尋 |
@@ -140,7 +141,7 @@ docs/                  專案文件
 ```
 firebase-config.js → Firebase SDK（app、auth、firestore compat）
 → js/config.js → changelog.js → state.js → cloud.js → shared-jars.js → account.js
-→ setup.js → notify.js → init.js → calc.js → currency.js → views/home.js → views/list.js
+→ setup.js → notify.js → init.js → calc.js → currency.js → recurring.js → views/home.js → views/list.js
 → views/settings.js → summary.js → dev.js → report.js → sheet.js → color.js
 → entry.js → ui.js → reorder.js → main.js
 ```
@@ -208,12 +209,31 @@ flowchart TB
 | `jarOwnerNote` | 轉換時改掉的墊付設定說明 `{at, items[]}`，顯示在通知面板 |
 | `shelfOrder[]` | 總覽的罐子順序（含共用罐 `sj:<jarId>`） |
 | `currencies[]` | 已新增的外幣代碼（v46），例如 `['JPY']`。沒有這個欄位時由 `migrateCurrencies()` 補上日幣；使用者刪光了就是空陣列。台幣一律可以選，不在清單中 |
+| `recurring[]` | 固定收支的設定（v47），見下方「固定收支的設定」 |
+| `recurringSkips[]` | 被略過或被使用者刪除的月份（v47），每筆是 `'{設定id}_{YYYY-MM}'`，這些月份之後不再產生。**只用 `arrayUnion`／`arrayRemove` 寫入雲端**（不放進 `persist()`），避免兩台裝置互相覆蓋；只有還原備份、清除資料時整份寫入 |
 | `myColors[]` | 我的顏色（色碼，最多 16 個；個人罐子與共用罐的顏色面板共用） |
 | `gradeRules` | 評等條件 `{sRate, aRate, bMaxOver}`；`null` 時使用預設值 |
 | `sumTheme` | 月結算風格 id |
 | `themeText{}` | 各風格自訂的稱號與評語 `{<風格id>: {titles, comments}}` |
 | `gradeComments` | v22 的評語，已由 `migrateTheme()` 轉入 `themeText.classic`；寫回雲端時一律填 `null` |
 | `ledgerId`、`ledgerOwner`、`ledgerName` | 只存在本機，記錄這台裝置連到哪個雲端帳本；匯出備份時不包含 |
+
+**固定收支的設定（`recurring[]`，v47）**：
+
+| 欄位 | 說明 |
+|---|---|
+| `id` | 設定 id（`r` 開頭） |
+| `type`、`amount`、`note` | 類型（`expense`／`income`／`transfer`）、金額（台幣）、備註 |
+| `catId`、`bucketId` | 支出：分類（只能是個人罐子的分類）；`bucketId` 是建立時的罐子，產生時一律依分類**目前**所屬的罐子 |
+| `mode`、`target` | 收入：`'pct'` 依每月計畫分配；`'one'` 全部放入 `target` |
+| `from`、`to` | 轉移：只能是個人罐子 |
+| `day` | 每月幾號（1～31）；該月沒有這一天時，在月底那天 |
+| `startMonth`、`endMonth` | 開始月份；結束月份（`null` 表示沒有結束） |
+| `how` | `'auto'` 自動記帳／`'confirm'` 提醒確認 |
+| `paused`、`pauses[]` | 是否暫停；每一段暫停期間 `{from, to}`（`YYYY-MM-DD`，`from` ≤ 到期日 < `to` 的月份不產生；`to` 為 `null` 表示還在暫停） |
+| `createdAt` | 建立時間（ms） |
+
+設定用到的分類或罐子被刪除時不產生，設定頁標示「需要修改」；被固定收支（收入、轉移）使用的罐子不能刪除。
 
 `jarPlan.hist` 的欄位：
 
@@ -233,6 +253,8 @@ flowchart TB
 | `transfer` | `from`、`to`（v36 起不能選共用罐；舊紀錄可能是 `sj:<jarId>`） |
 
 `id` 以 `sj:` 開頭的值代表共用罐（`isSJ()`、`sjId()`）。
+
+**固定收支產生的紀錄（v47）**：一般紀錄，另外有 `recurringId`（設定 id）、`recurringMonth`（`YYYY-MM`），自動記帳產生的另有 `recAuto:true`。`id` 固定為 `rec_{設定id}_{YYYY-MM}`，同一筆設定的同一個月份只會有一筆。編輯時保留這些欄位；列表標示「固定」。
 
 **外幣欄位（v46）**：個人支出與共用罐的 `expense` 使用外幣時才有，沒有 `currency` 就是台幣。
 
@@ -263,6 +285,7 @@ flowchart TB
 | `fenguan-sumsort` | 月結算分類排行的排序方式 |
 | `fenguan-colors` | v28 的「最近使用」顏色，只在轉入「我的顏色」時讀取 |
 | `fenguan-fx` | 匯率（v46）：`{date, day, rates, hist}`。`date` 是匯率日期、`day` 是這台裝置最後一次取得成功的日期、`rates` 是 `{JPY: 1 日圓的台幣, …}`；`hist` 是查過的歷史匯率 `{日期: {date, rates}}`，最多保留 30 天份 |
+| `fenguan-recseen` | 這台裝置上次打開通知面板的時間（v47）；之後才自動記入的固定收支顯示在鈴鐺 |
 | `fenguan-cur` | 這台裝置上次記支出使用的幣別（v46）；不在帳本的幣別清單中時改用台幣 |
 
 ### Firestore
@@ -277,7 +300,7 @@ reports/{reportId}                 App 內回報
 reports/{reportId}/images/{n}      回報的圖片
 ```
 
-**`ledgers/{ledgerId}`**：`name`、`owner`、`members[]`（只有本人）、`createdAt`、`updatedAt`，以及 `S` 中會同步的欄位（`buckets`、`categories`、`allocMode`、`excessTo`、`sweepTo`、`remainderId`、`jarPlan`、`shelfOrder`、`gradeRules`、`sumTheme`、`themeText`、`myColors`、`jarOwnerV36`、`jarOwnerNote`、`kindV43`、`kindNote`、`gradeComments`、`currencies`）。
+**`ledgers/{ledgerId}`**：`name`、`owner`、`members[]`（只有本人）、`createdAt`、`updatedAt`，以及 `S` 中會同步的欄位（`buckets`、`categories`、`allocMode`、`excessTo`、`sweepTo`、`remainderId`、`jarPlan`、`shelfOrder`、`gradeRules`、`sumTheme`、`themeText`、`myColors`、`jarOwnerV36`、`jarOwnerNote`、`kindV43`、`kindNote`、`gradeComments`、`currencies`、`recurring`）。另有 `recurringSkips`（v47），只用 `arrayUnion`／`arrayRemove` 寫入。
 
 **`jars/{jarId}`**：`owner`、`members[]`、`memberInfo{uid: {name, email}}`、`name`、`color`、`categories[]`（共用分類 `{id, emoji, name}`，陣列順序即顯示順序，在設定頁「支出分類」管理）、`createdAt`、`updatedAt`。v45 起所有成員都能修改 `name`、`color`、`categories`；`owner`、`members`、`memberInfo` 依原本的規則（邀請、退出、移除成員）。
 
@@ -345,6 +368,7 @@ reports/{reportId}/images/{n}      回報的圖片
 | `migrateJarOwner()` | `calc.js` | v36：從當月起 `coverBy = src`，過去月份不變；改到的設定記在 `jarOwnerNote` |
 | `migrateTheme()` | `summary.js` | v22 的 `gradeComments` 轉入 `themeText.classic`（還原備份時不執行） |
 | `migrateColors()` | `color.js` | v28 本機的「最近使用」顏色轉入 `myColors` |
+| `migrateRecurring()` | `recurring.js` | v47：沒有 `recurring`、`recurringSkips` 時補上空陣列 |
 | `migrateCurrencies()` | `currency.js` | v46：帳本沒有 `currencies` 時補上 `['JPY']`；空陣列維持不變 |
 | `migrateSharedCats()` | `shared-jars.js` | v34：扣共用罐（`sj:<jarId>`）的個人分類，轉成該共用罐的共用分類；已不是成員時改扣第一個個人罐子。只在共用罐清單由伺服器確認後執行 |
 
@@ -353,7 +377,7 @@ reports/{reportId}/images/{n}      回報的圖片
 ## 雲端同步
 
 - **登入後連線（`cloudConnect()`）**：找出自己的帳本，沒有就把這台裝置的資料上傳成新帳本。雲端已有帳本、而這台裝置也有紀錄時，會先詢問，同意後把本機資料下載成備份檔，再改用雲端帳本。
-- **監聽（`subscribe()`）**：帳本文件與 `txns` 子集合各一個監聽器。收到帳本後執行舊資料轉換，有變動就寫回。
+- **監聽（`subscribe()`）**：帳本文件與 `txns` 子集合各一個監聽器。收到帳本後執行舊資料轉換，有變動就寫回。`txns` 的監聽器包含 metadata 變動（v47，`includeMetadataChanges`），用 `Cloud.txnsFresh` 記錄紀錄是否來自伺服器（不是離線快取）；只有 metadata 變動時不重繪。
 - **儲蓄目標的達成判斷（`checkGoals()`，v44）**：在 `render()` 最後執行，會寫入罐子的 `goalReachedAt`。已登入時，要等登入狀態確定（`Cloud.authKnown`）、帳本與紀錄都收到（`ledgerLoaded`、`txnsLoaded`）、共用罐與其紀錄都載入後才判斷，避免只收到一半的資料時誤判「掉回目標以下」而重複提示。
 - **寫入**：設定類的變動用 `persist()`（延遲 600ms 合併寫入整份帳本設定）；紀錄用 `putTxn()`／`removeTxn()` 逐筆寫入。
 - **共用罐（`startJars()`）**：監聽自己是成員的 `jars`，以及每個罐子的 `txns`。成員關係變動時，同步調整 `jarPlan`（新罐子建立撥款設定；不再是成員時設定 `until`）。
@@ -379,6 +403,26 @@ sequenceDiagram
   Y->>Y: 從所屬罐子扣除自己的份額，不足時由該罐子的 coverBy 墊付
   Note over P,Y: 對方的 App 也會計算並寫入對方自己的份額，沒有寫入的成員會標示「尚未墊付」
 ```
+
+---
+
+## 固定收支（v47）
+
+沒有背景排程：App 啟動（`init()`）、帳本或紀錄的快照收到時、登出時、App 回到前景（`visibilitychange`）與恢復連線（`online`）時，執行 `recurringCheck()`。
+
+- **產生邏輯 `recurringDue(設定, 既有紀錄 id, recurringSkips, 今天)`** 是純函式，回傳要產生的紀錄（`create`）與待確認項目（`pending`）。到期 = 月份在 `startMonth`～`endMonth` 之間、到期日 ≤ 今天、不在暫停期間、不在 `recurringSkips`、還沒有對應 id 的紀錄。好幾個月沒打開 App 時補上所有錯過的月份；不提前產生未來的紀錄。
+- **本機模式（未登入）**：直接寫入。
+- **登入時**：要等帳本與紀錄都收到、紀錄快照來自伺服器（`Cloud.txnsFresh`）、而且有網路才產生；離線時不產生，等連線並同步完成後再檢查。
+- **防止多台裝置重複產生或覆蓋**：每一筆都用 Firestore **transaction**「不存在才建立」：
+  1. 讀取 `txns/rec_…`，已存在就放棄（不覆蓋其他裝置建立或修改過金額的紀錄）。
+  2. 讀取帳本的 `recurringSkips`，有這個月就放棄（其他裝置剛略過或刪除，這台還沒收到）。
+  3. 都沒有才建立。兩台裝置同時建立時，Firestore 會讓後到的 transaction 重試，重試時讀到已存在就放棄。transaction 需要連到伺服器，離線時會失敗，等下一次檢查。
+- **刪除**：刪除有 `recurringId` 的紀錄時（`removeTxn()`），用同一個 batch 刪除紀錄並 `arrayUnion` 加入 `recurringSkips`；「復原」寫回紀錄時（`putTxn()`）同一個 batch `arrayRemove`。
+- **待確認**（`how:'confirm'`）：由 `recPending()` 從設定與既有紀錄即時算出，不儲存；已登入時資料載入完成前不顯示。總覽與明細最上方顯示「待確認的固定收支（N）」：「確認」打開記帳表單並帶入設定（日期是到期日），以固定格式的 id 用 `putTxn()` 寫入（離線也能確認，兩台裝置都確認也只會是同一筆）；「略過這個月」加入 `recurringSkips`。
+- **管理**：設定頁「固定收支」分區列出所有設定；新增與修改用記帳表單的設定模式（`draft.ruleEdit`），暫停、恢復、刪除在修改畫面。修改只影響之後才產生的紀錄；刪除設定時，過去的紀錄保留。
+- **記帳表單「設為固定收支」**（只在新增時）：每月幾號預設是這筆的日期，`startMonth` 是這筆的月份，這筆就是當月那一筆（固定 id）；儲存後立刻補上中間到本月已到期的月份，表單會先提示是哪些月份。外幣支出與共用罐的分類不能設為固定收支。
+- **鈴鐺**：「本月已自動記入 N 筆固定收支」（`recAuto` 且 `ts` 晚於 `fenguan-recseen`，打開通知面板後清除；不全是本月的時候不加「本月」），以及「有 N 筆固定收支待確認」。
+- **舊版裝置**：v46 刪除固定收支產生的紀錄時不會加入 `recurringSkips`，新版裝置下次會再產生；所有裝置都要更新到 v47。v46 編輯這類紀錄時會遺失 `recurringId`，但 id 不變，不會重複產生。
 
 ---
 

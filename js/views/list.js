@@ -104,7 +104,7 @@ function txRow(t){
   if(t.type==='expense'){const c=catById(t.catId);const b=bucketById(t.bucketId);ic=c?c.emoji:'🧾';t1=c?c.name:'已刪除分類';t2=`<span class="dot" style="background:${b?b.color:'#999'}"></span>${esc(b?b.name:'—')}${t.note?'｜'+esc(t.note):''}`;amt=isFx(t)?fxAmtHtml(t,'−'):'−'+money(t.amount);if(isFx(t))cls='fx'}
   else if(t.type==='income'){t1=t.note||'收入';t2=(t.mode==='one'?'全部放入・':'依計畫・')+Object.entries(incAlloc(t)).filter(([,v])=>v).map(([k,v])=>`${esc(nameOf(k))} ${money(v)}`).join('、');amt='+'+money(t.amount);cls='in'}
   else{ic='🔁';t1=`${nameOf(t.from)} → ${nameOf(t.to)}`;t2=t.note?esc(t.note):'罐子間轉移';amt=money(t.amount)}
-  return `<li class="swipe">${delAct('p:'+t.id)}<button class="tx" data-action="tx" data-id="${t.id}"><span class="ic">${ic}</span><span class="mid"><div class="t1">${esc(t1)}</div><div class="t2">${t2}</div></span><span class="amt num ${cls}">${amt}</span></button></li>`;
+  return `<li class="swipe">${delAct('p:'+t.id)}<button class="tx" data-action="tx" data-id="${t.id}"><span class="ic">${ic}</span><span class="mid"><div class="t1">${esc(t1)}${t.recurringId?'<span class="rtag">固定</span>':''}</div><div class="t2">${t2}</div></span><span class="amt num ${cls}">${amt}</span></button></li>`;
 }
 const CAT_COLORS=['#1F7A80','#D29A17','#8A4F7D','#3D6FB6','#5C8A3A','#C25B3A'];
 // slices for the pie: 'all' = my spending per jar (a shared jar = what I put into it: contribution + cover);
@@ -198,7 +198,7 @@ function listView(){
     .concat(shelfIds().map(id=>{if(isSJ(id)){const j=Cloud.jars[sjId(id)];return `<button class="chip" data-action="lb" data-b="${id}" aria-pressed="${listBucket===id}"><span class="dot" style="background:${j.color}"></span>${esc(j.name)}<span class="pill">共用</span></button>`}
       const b=bucketById(id);return `<button class="chip" data-action="lb" data-b="${b.id}" aria-pressed="${listBucket===b.id}"><span class="dot" style="background:${b.color}"></span>${esc(b.name)}</button>`})).join('');
   if(isSJ(listBucket)&&!Cloud.jars[sjId(listBucket)])listBucket='all';
-  return `<div style="display:grid;grid-template-columns:1fr;gap:12px">
+  return `${recPendingHtml()}<div style="display:grid;grid-template-columns:1fr;gap:12px">
     <input type="month" id="lm" value="${listMonth}" aria-label="選擇月份">
     <div class="filters">${chips}</div>
     <div class="search"><div class="sbox ${listQuery?'':'empty'}" id="sbox">

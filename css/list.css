@@ -57,3 +57,5 @@ li.swipe .tx{position:relative;z-index:1;background:var(--bg);transition:transfo
 /* v46 外幣支出：外幣金額，下方小字為台幣 */
 .tx .amt.fx{text-align:right;line-height:1.25}
 .tx .amt .fxs{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+/* v47 固定收支產生的紀錄 */
+.rtag{display:inline-block;font-size:11px;font-weight:600;line-height:1.5;padding:0 6px;margin-left:6px;border-radius:999px;border:1px solid var(--line);color:var(--muted);vertical-align:1px}

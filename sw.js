@@ -30,6 +30,7 @@ const CORE=[
   './js/init.js',
   './js/calc.js',
   './js/currency.js',
+  './js/recurring.js',
   './js/views/home.js',
   './js/views/list.js',
   './js/views/settings.js',

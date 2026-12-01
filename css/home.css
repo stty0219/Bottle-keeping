@@ -41,3 +41,18 @@ h2{font-size:15px;margin:26px 0 10px;font-weight:700}
 /* 超支墊付 */
 .jarsub.bad{color:var(--neg);font-weight:600}
 .mrow .neg{color:var(--neg);font-weight:600}
+/* v47 待確認的固定收支（總覽與明細的最上方） */
+.recpend{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 14px}
+.recpend h3{margin:0 0 4px;font-size:15px}
+.recpend ul{list-style:none;margin:0;padding:0}
+.recpend li{padding:10px 0;border-top:1px solid var(--line)}
+.recpend li:first-child{border-top:0}
+.rp-top{display:flex;align-items:center;gap:12px}
+.rp-top .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--chip);font-size:19px;flex:none}
+.rp-top .mid{flex:1;min-width:0}
+.rp-top .t1{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-top .t2{font-size:13px;color:var(--muted)}
+.rp-top .amt{font-weight:600;flex:none}
+.rp-act{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.rp-act button{min-height:36px;padding:6px 14px;border-radius:10px;font-size:14px}
+.rp-act .rp-ok{background:var(--ink);color:var(--bg);border:0;font-weight:600}

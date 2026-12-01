@@ -117,3 +117,70 @@ test('第一次使用（沒有任何資料）：啟動成功，三個分頁都�
 test('有資料的帳本：啟動成功，三個分頁都能顯示', async () => {
   await checkBoot(sampleLedger(), 4);
 });
+
+// v47 固定收支：啟動時自動記帳、待確認的確認、刪除後不再產生、記帳表單「設為固定收支」補上中間的月份、設定頁新增與暫停
+test('固定收支：自動記帳、確認、刪除後不再產生、設為固定收支、設定頁新增與暫停', async () => {
+  const seed = sampleLedger();
+  seed.categories = [{ id: 'c_rent', emoji: '🏠', name: '居住', bucketId: 'day' }];
+  seed.recurring = [
+    { id: 'r1', type: 'expense', amount: 800, note: '房租', catId: 'c_rent', bucketId: 'day', day: 5, startMonth: '2026-10', endMonth: null, how: 'auto', paused: false, pauses: [] },
+    { id: 'r2', type: 'income', amount: 3000, note: '獎金', mode: 'pct', day: 1, startMonth: '2026-11', endMonth: null, how: 'confirm', paused: false, pauses: [] },
+  ];
+  seed.recurringSkips = [];
+  const { window: w, problems } = await boot(seed);
+  const doc = w.document, ids = () => w.eval('S.txns.map(t=>t.id)');
+  const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+  const go = () => doc.getElementById('kpGo').click();
+  try {
+    // 啟動時自動記入 10、11 月；confirm 類型只出現在待確認
+    assert.ok(ids().includes('rec_r1_2026-10') && ids().includes('rec_r1_2026-11'));
+    assert.ok(!ids().some(id => id.startsWith('rec_r2_')));
+    assert.match(doc.querySelector('#view .recpend h3').textContent, /待確認的固定收支（1）/);
+    assert.ok(doc.querySelector('#view .rtag'), '紀錄列標示「固定」');
+    assert.ok(doc.getElementById('bell').classList.contains('has'));
+
+    // 確認：打開表單並帶入設定，儲存時使用固定格式的 id
+    doc.querySelector('#view [data-action="recok"]').click();
+    assert.match(doc.querySelector('#sheetBody h2').textContent, /確認固定收支/);
+    await new Promise(r => setTimeout(r, 0)); // 表單打開後，提示與「記下」按鈕由 MutationObserver 更新
+    go();
+    assert.ok(ids().includes('rec_r2_2026-11'));
+    assert.equal(doc.querySelector('#view .recpend'), null);
+
+    // 刪除自動產生的紀錄：加入 recurringSkips，再檢查也不會產生
+    w.eval("removeTxn('rec_r1_2026-11')");
+    assert.deepEqual(JSON.parse(w.eval('JSON.stringify(S.recurringSkips)')), ['r1_2026-11']);
+    await w.eval('recurringCheck()');
+    assert.ok(!ids().includes('rec_r1_2026-11'));
+
+    // 記一筆 9/10 的支出並勾選「設為固定收支」：每月幾號跟著日期，儲存後補上 10、11 月
+    w.eval("openAdd('expense');draft.catId='c_rent';draft.expr='500';syncAmount()");
+    const on = doc.getElementById('recOn'); on.checked = true; fire(on, 'change');
+    const date = doc.getElementById('date'); date.value = '2026-09-10'; fire(date, 'change');
+    assert.equal(doc.getElementById('recDay').value, '10');
+    assert.match(doc.getElementById('recHint').textContent, /一併補上10 月、11 月/);
+    go();
+    const rid = w.eval('S.recurring[2].id');
+    assert.deepEqual(w.eval('S.recurring[2].startMonth'), '2026-09');
+    for (const mk of ['2026-09', '2026-10', '2026-11']) assert.ok(ids().includes(`rec_${rid}_${mk}`), mk);
+
+    // 設定頁新增：沒有填每月幾號時是 1 號；暫停會記下暫停期間
+    clickTab(w, 'settings');
+    w.eval('openRecNew()');
+    w.eval("draft.catId='c_rent';draft.expr='300';syncAmount()");
+    assert.match(doc.getElementById('recHint').textContent, /立刻記入11 月/);
+    go();
+    const r4 = w.eval('JSON.stringify(S.recurring[3])');
+    assert.equal(JSON.parse(r4).day, 1);
+    w.eval('openRecEdit(S.recurring[3].id)');
+    doc.querySelector('#sheetBody [data-action="recpause"]').click();
+    assert.equal(w.eval('S.recurring[3].paused'), true);
+    assert.equal(w.eval('S.recurring[3].pauses[0].to'), null);
+    assert.ok(view(w).querySelector('.rec-item'), '設定頁列出固定收支');
+
+    assert.deepEqual(problems, [], '不應有錯誤');
+    assert.deepEqual(errlog(w), [], 'App 的錯誤紀錄應為空');
+  } finally {
+    w.close();
+  }
+});

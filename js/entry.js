@@ -2,7 +2,7 @@
 function openAdd(type){
   const lc=lastCur(); // v46: the currency last used on this device, if it is still in the ledger's list
   draft={type:type||'expense',amount:'',expr:'',catId:null,date:today(),note:'',mode:'pct',target:S.buckets[0]?.id,from:S.buckets[0]?.id,to:S.buckets[1]?.id||S.buckets[0]?.id,
-    cur:ledgerCurrencies().includes(lc)?lc:'TWD'};
+    cur:ledgerCurrencies().includes(lc)?lc:'TWD',recOn:false,rd:{day:+today().slice(8),startMonth:curMonth(),endMonth:'',how:'auto',dayTouched:false}};
   fxLoad(draft);
   openSheet(addHtml());
 }
@@ -136,14 +136,15 @@ function updateKeypad(){
   const g=document.getElementById('kpGo');if(!g||!draft)return;
   const x=draft.expr||'';
   if(hasOp(x)){g.textContent='＝';g.disabled=evalExpr(x)===null}
-  else{g.textContent='✓ 記下';g.disabled=!draft.ok}
+  else{g.textContent=goLabel();g.disabled=!draft.ok}
 }
+const goLabel=()=>draft&&draft.ruleEdit?'✓ 儲存':'✓ 記下';
 function keypadHtml(){
   const k=(v,l,c)=>`<button type="button" class="${c||''}" data-action="kp" data-k="${v}" aria-label="${l||v}">${l||v}</button>`;
   return `<div class="keypad" id="kp">${k('AC','AC','fn')}${k('÷','÷','op')}${k('×','×','op')}${k('del','⌫','fn')}
     ${k('7')}${k('8')}${k('9')}${k('−','−','op')}
     ${k('4')}${k('5')}${k('6')}${k('+','+','op')}
-    ${k('1')}${k('2')}${k('3')}<button type="button" class="go" id="kpGo" data-action="kp" data-k="go">✓ 記下</button>
+    ${k('1')}${k('2')}${k('3')}<button type="button" class="go" id="kpGo" data-action="kp" data-k="go">${goLabel()}</button>
     ${k('00')}${k('0')}${k('.')}</div>`;
 }
 function pressKey(k){
@@ -178,6 +179,7 @@ function catOptions(){
   const list=S.categories.filter(c=>!isSJ(c.bucketId)||Cloud.jars[sjId(c.bucketId)]).map(c=>({key:c.id,emoji:c.emoji,name:c.name,color:colorOf(c.bucketId),group:isSJ(c.bucketId)?c.bucketId:c.bucketId}));
   for(const j of jarsList())for(const c of (j.categories||[]))list.push({key:'jc:'+j.id+':'+c.id,emoji:c.emoji,name:c.name,color:j.color,group:SJ+j.id});
   const lock=lockedJar();
+  if(draft&&(draft.ruleEdit||draft.recFix||draft.recOn))return list.filter(c=>!isSJ(c.group)); // v47: recurring entries use personal jars only
   return lock?list.filter(c=>c.group===SJ+lock):list;
 }
 // v45: someone else's shared expense keeps its recorder, so it can only move to another category of the same jar
@@ -233,12 +235,15 @@ function addHtml(){
     body=`<div class="row2"><label class="f">從<select id="from">${opts(d.from)}</select></label><label class="f">到<select id="to">${opts(d.to)}</select></label></div>`;
   }
   const so=d.editShared&&d.editShared.orig;
-  return `${editing?`<h2 style="margin:0 0 ${so?'4px':'12px'}">編輯紀錄</h2>`:''}${so?`<p class="note" style="margin:0 0 12px">${esc(byLine(so))}</p>`:''}${d.editShared?'':`<div class="seg">${seg}</div>`}
-  ${d.type==='expense'?`<div class="amtrow">${curBtnHtml()}<button type="button" class="amount" id="amtBox" data-action="kpshow" aria-label="金額">${amountInner()}</button></div>${fxBoxHtml()}`
+  // v47: a recurring setting (設定頁) or confirming a pending one: TWD and personal jars only
+  const title=d.ruleEdit?(d.ruleEdit==='new'?'新增固定收支':'修改固定收支'):d.recFix?`確認固定收支・${recMonthName(d.recFix.month)}`:editing?'編輯紀錄':'';
+  return `${title?`<h2 style="margin:0 0 ${so?'4px':'12px'}">${esc(title)}</h2>`:''}${so?`<p class="note" style="margin:0 0 12px">${esc(byLine(so))}</p>`:''}${d.editShared||d.recFix?'':`<div class="seg">${seg}</div>`}
+  ${d.type==='expense'&&!d.ruleEdit&&!d.recFix?`<div class="amtrow">${curBtnHtml()}<button type="button" class="amount" id="amtBox" data-action="kpshow" aria-label="金額">${amountInner()}</button></div>${fxBoxHtml()}`
     :`<button type="button" class="amount" id="amtBox" data-action="kpshow" aria-label="金額">${amountInner()}</button>`}
   ${body}
   <p class="hint" id="hint"></p>
-  <div class="row2"><label class="f">日期<input type="date" id="date" value="${d.date}"></label><label class="f">${d.type==='income'?'來源':'備註'}<input type="text" id="note" value="${esc(d.note)}" placeholder="${d.type==='income'?'例如：薪水':'選填'}"></label></div>
+  <div class="row2">${d.ruleEdit?'':`<label class="f">日期<input type="date" id="date" value="${d.date}"></label>`}<label class="f">${d.type==='income'?'來源':'備註'}<input type="text" id="note" value="${esc(d.note)}" placeholder="${d.type==='income'?'例如：薪水':d.ruleEdit?'例如：房租':'選填'}"></label></div>
+  ${recFormHtml()}
   ${d.editId?`<button class="ghost danger" style="width:100%;margin-top:14px" data-action="deltx" data-id="${d.editId}">刪除這筆</button>`:''}${d.editShared?`<button class="ghost danger" style="width:100%;margin-top:14px" data-action="delstx" data-jid="${d.editShared.jid}" data-id="${esc(d.editShared.id)}">刪除這筆</button>`:''}
   ${keypadHtml()}`;
 }
@@ -246,6 +251,13 @@ function updateHint(){
   const d=draft;if(!d)return;const h=document.getElementById('hint');const btn=document.getElementById('saveBtn');
   const amt=Math.round(+d.amount||0),mk=(d.date||today()).slice(0,7);let ok=amt>0,msg='';
   const exShared=d.editShared?d.editShared.id:undefined;
+  if(d.ruleEdit){ // v47: a recurring setting: where the money goes each month
+    if(d.type==='expense'){const c=resolveCat(d.catId);ok=ok&&!!c&&!c.shared;msg=c&&!c.shared?`每月從「<b>${esc(nameOf(c.bucketId))}</b>」扣除`:'選一個分類'}
+    else if(d.type==='income')msg=d.mode==='one'?`每月全部放入「<b>${esc(nameOf(d.target))}</b>」`:'每月依計畫分配到各個罐子';
+    else{ok=ok&&d.from!==d.to&&!!bucketById(d.from)&&!!bucketById(d.to);msg=d.from===d.to?'請選兩個不同的罐子':`每月從「${esc(nameOf(d.from))}」轉到「${esc(nameOf(d.to))}」`}
+    if(d.rd.endMonth&&d.rd.endMonth<(d.rd.startMonth||curMonth()))ok=false;
+    h.innerHTML=msg;d.ok=ok;updateKeypad();updateRecHint();return;
+  }
   if(d.type==='expense'){
     const c=resolveCat(d.catId);ok=ok&&!!c;
     if(c){const id=c.shared?SJ+c.jid:c.bucketId;const after=(c.shared?jarStats(c.jid,mk,exShared).bal:balanceOf(id,mk,d.editId))-amt;
@@ -288,11 +300,19 @@ function updateHint(){
       if(s.bal-amt<0)msg+=`<br><span class="neg">轉出後「${esc(fb.name)}」會變成負數</span>`;
     }
   }
-  h.innerHTML=msg;d.ok=ok;updateKeypad();
+  if(recOpt(d)){ // v47: 設為固定收支 — TWD and personal jars only
+    const c=d.type==='expense'&&resolveCat(d.catId);
+    if(dCur(d)){ok=false;msg='外幣支出不能設為固定收支，請改用台幣或取消勾選'}
+    else if(c&&c.shared){ok=false;msg='共用罐的支出不能設為固定收支，請改選個人罐子的分類或取消勾選'}
+    if(d.rd.endMonth&&d.rd.endMonth<mk)ok=false;
+  }
+  h.innerHTML=msg;d.ok=ok;updateKeypad();updateRecHint();
 }
 function jarTxnRef(jid,id){return Cloud.fs.collection('jars').doc(jid).collection('txns').doc(id)}
 function saveDraft(){
   const d=draft;const amt=Math.round(+d.amount||0);if(amt<=0)return;
+  if(d.ruleEdit){saveRule();return}
+  let newRule=null; // v47: 設為固定收支
   const oldP=d.editId?S.txns.find(t=>t.id===d.editId):null,oldS=d.editShared||null;
   const date=d.date||today(),note=(d.note||'').trim();
   const c=d.type==='expense'?resolveCat(d.catId):null;
@@ -302,6 +322,7 @@ function saveDraft(){
   const fxf=fc?fxFields(fc,d.orig,d.fx):null;
   if(d.type==='expense')setLastCur(fc||'TWD');
   if(c&&c.shared){ // goes into the shared jar
+    if(recOpt(d)||d.recFix){toast('共用罐的支出不能設為固定收支');return}
     if(!cloudOn()){toast('需要登入才能記到共用罐');return}
     const me=myUid(),same=!!oldS&&oldS.jid===c.jid,o=oldS&&oldS.orig;
     if(o&&o.by!==me&&!same){toast('別人記的支出只能改成同一個共用罐的分類');return}
@@ -333,11 +354,97 @@ function saveDraft(){
     else if(d.type==='income'){base.mode=d.mode;if(d.mode==='one')base.target=d.target}
     else{if(d.from===d.to||(isSJ(d.from)&&isSJ(d.to)))return;base.from=d.from;base.to=d.to}
     if((isSJ(base.target)||isSJ(base.from)||isSJ(base.to))&&!cloudOn()){toast('需要登入才能使用共用罐');return}
+    // v47: recurring records use the fixed id rec_{設定id}_{YYYY-MM}, so the same month is never made twice
+    if(d.recFix){Object.assign(base,{id:recId(d.recFix.rid,d.recFix.month),recurringId:d.recFix.rid,recurringMonth:d.recFix.month})}
+    else if(oldP&&oldP.recurringId){base.recurringId=oldP.recurringId;base.recurringMonth=oldP.recurringMonth;if(oldP.recAuto)base.recAuto=true}
+    else if(recOpt(d)&&!oldP&&!oldS){
+      if(fxf){toast('外幣支出不能設為固定收支');return}
+      const mk=date.slice(0,7),end=d.rd.endMonth||null;
+      if(end&&end<mk){toast('結束月份不能早於這筆紀錄的月份');return}
+      newRule=Object.assign({id:'r'+uid(),type:d.type,amount:amt,note},recBodyOf(base),
+        {day:recDayOf(d.rd),startMonth:mk,endMonth:end,how:d.rd.how==='confirm'?'confirm':'auto',paused:false,pauses:[],createdAt:Date.now()});
+      Object.assign(base,{id:recId(newRule.id,mk),recurringId:newRule.id,recurringMonth:mk}); // this record is that month's entry
+      S.recurring=(S.recurring||[]).concat([newRule]);
+    }
     putTxn(base);
+    if(newRule){persist();recurringCheck()} // fills in the months between this record and today
     if(oldS)jarTxnRef(oldS.jid,oldS.id).delete().catch(()=>{});
   }
-  closeSheet();render();toast(oldP||oldS?'已儲存變更':'已記下');
+  closeSheet();render();toast(newRule?'已記下，並設為固定收支':d.recFix?'已確認':oldP||oldS?'已儲存變更':'已記下');
 }
+/* ---------- v47 固定收支：表單中的設定欄位、設定頁的新增與修改、確認待確認項目 ---------- */
+const recOpt=d=>!!(d&&d.recOn&&!d.editId&&!d.editShared&&!d.recFix&&!d.ruleEdit); // 記一筆時勾選「設為固定收支」
+const recDayOf=rd=>Math.min(31,Math.max(1,parseInt(rd.day)||1)); // 沒有填 = 每月 1 號
+const recMonthName=mk=>(mk.slice(0,4)!==curMonth().slice(0,4)?`${mk.slice(0,4)} 年 `:'')+`${+mk.slice(5)} 月`;
+function recFieldsHtml(){
+  const d=draft,rd=d.rd,r=d.ruleEdit&&d.ruleEdit!=='new'?recById(d.ruleEdit):null;
+  return `<div class="recbox">
+    <div class="row2"><label class="f">每月幾號<input type="number" inputmode="numeric" min="1" max="31" id="recDay" value="${esc(rd.day||'')}" placeholder="1"></label>
+    <label class="f">記帳方式<select id="recHow"><option value="auto" ${rd.how!=='confirm'?'selected':''}>自動記帳</option><option value="confirm" ${rd.how==='confirm'?'selected':''}>提醒確認</option></select></label></div>
+    <div class="row2">${d.ruleEdit?`<label class="f">開始月份<input type="month" id="recStart" value="${esc(rd.startMonth||'')}"></label>`:''}<label class="f">結束月份（選填）<input type="month" id="recEnd" value="${esc(rd.endMonth||'')}"></label></div>
+    <p class="note">該月沒有這一天時（例如 31 號），在月底那天記帳。沒有結束月份就每個月持續記帳。提醒確認：到期時不會直接記帳，而是在總覽與明細的最上方請你確認。</p>
+    <p class="hint" id="recHint"></p>
+    ${r?`<div class="recbtns">${r.paused?`<button class="ghost" data-action="recresume" data-id="${esc(r.id)}">恢復</button>`:`<button class="ghost" data-action="recpause" data-id="${esc(r.id)}">暫停</button>`}
+      <button class="ghost danger" data-action="recdel" data-id="${esc(r.id)}">刪除這筆固定收支</button></div>`:''}</div>`;
+}
+function recFormHtml(){
+  const d=draft;
+  if(d.editId){const t=S.txns.find(x=>x.id===d.editId);
+    return t&&t.recurringId?`<p class="note recnote"><span class="rtag">固定</span>這筆是${esc(recMonthName(t.recurringMonth))}的固定收支${t.recAuto?'，由 App 自動記下':''}。修改或刪除只影響這一筆，不會改變固定收支的設定。</p>`:''}
+  if(d.editShared)return '';
+  if(d.recFix)return `<p class="note recnote">確認後會記下${esc(recMonthName(d.recFix.month))}的這一筆，可以先修改金額。</p>`;
+  if(d.ruleEdit)return recFieldsHtml();
+  return `<label class="reccheck"><input type="checkbox" id="recOn" ${d.recOn?'checked':''}>設為固定收支（每月記一次）</label>${d.recOn?recFieldsHtml():''}`;
+}
+// 儲存後會立刻產生（或出現在待確認）的月份；沒有的話顯示下一次記帳的日期
+function recPreviewText(){
+  const d=draft;if(!d||!(d.ruleEdit||recOpt(d)))return '';
+  const rd=d.rd,start=d.ruleEdit?(rd.startMonth||curMonth()):(d.date||today()).slice(0,7),end=rd.endMonth||null;
+  if(end&&end<start)return `<span class="neg">結束月份不能早於${d.ruleEdit?'開始月份':'這筆紀錄的月份'}</span>`;
+  const old=d.ruleEdit&&d.ruleEdit!=='new'?recById(d.ruleEdit):null;
+  if(old&&old.paused)return '暫停中，恢復前不會記帳。';
+  const r={id:old?old.id:'_new',type:d.type,amount:1,day:recDayOf(rd),startMonth:start,endMonth:end,how:rd.how,pauses:old?old.pauses:[]};
+  const ids=S.txns.map(t=>t.id);if(!d.ruleEdit)ids.push(recId(r.id,start)); // the record being saved is that month's entry
+  const due=recurringDue([r],ids,old?S.recurringSkips:[],today()),conf=rd.how==='confirm';
+  const ms=(conf?due.pending.map(p=>p.month):due.create.map(t=>t.recurringMonth)).map(recMonthName);
+  if(ms.length){const l=ms.join('、');return d.ruleEdit?(conf?`儲存後，${l}會出現在待確認`:`儲存後會立刻記入${l}`):(conf?`儲存後，${l}會一併出現在待確認`:`儲存後會一併補上${l}`)}
+  for(let mk=start<curMonth()?curMonth():start,i=0;i<14&&(!end||mk<=end);mk=shiftMonth(mk,1),i++){
+    const dt=recDate(r,mk);if(dt>today())return `下一次${conf?'提醒確認':'記帳'}：${recMonthName(mk)} ${+dt.slice(8)} 日`;}
+  return '之後沒有要記帳的月份';
+}
+function updateRecHint(){const e=document.getElementById('recHint');if(e)e.innerHTML=recPreviewText()}
+// 從設定建立表單草稿
+function recDraft(r,o){
+  const b0=S.buckets[0]?.id,b1=S.buckets[1]?.id||b0;
+  return Object.assign({type:r.type,amount:r.amount?String(r.amount):'',expr:r.amount?String(r.amount):'',catId:r.type==='expense'&&resolveCat(r.catId)?r.catId:null,note:r.note||'',date:today(),
+    mode:r.mode||'pct',target:r.target||b0,from:r.from||b0,to:r.to||b1,cur:'TWD'},o);
+}
+function openRecNew(){draft=recDraft({type:'expense'},{ruleEdit:'new',rd:{day:'',startMonth:curMonth(),endMonth:'',how:'auto',dayTouched:true}});openSheet(addHtml())}
+function openRecEdit(id){const r=recById(id);if(!r)return;
+  draft=recDraft(r,{ruleEdit:r.id,rd:{day:r.day||1,startMonth:r.startMonth,endMonth:r.endMonth||'',how:r.how||'auto',dayTouched:true}});openSheet(addHtml())}
+function openRecConfirm(rid,mk){const r=recById(rid);if(!r)return;
+  draft=recDraft(r,{recFix:{rid,month:mk},date:recDate(r,mk)});openSheet(addHtml())}
+function saveRule(){
+  const d=draft,amt=Math.round(+d.amount||0);if(amt<=0)return;
+  const body={type:d.type,amount:amt,note:(d.note||'').trim()};
+  if(d.type==='expense'){const c=resolveCat(d.catId);if(!c||c.shared)return;body.catId=c.key;body.bucketId=c.bucketId}
+  else if(d.type==='income'){body.mode=d.mode==='one'?'one':'pct';if(body.mode==='one')body.target=d.target}
+  else{if(d.from===d.to||!bucketById(d.from)||!bucketById(d.to))return;body.from=d.from;body.to=d.to}
+  const rd=d.rd,start=rd.startMonth||curMonth(),end=rd.endMonth||null;
+  if(end&&end<start){toast('結束月份不能早於開始月份');return}
+  Object.assign(body,{day:recDayOf(rd),startMonth:start,endMonth:end,how:rd.how==='confirm'?'confirm':'auto'});
+  const old=d.ruleEdit!=='new'&&recById(d.ruleEdit);
+  if(old){for(const k of ['catId','bucketId','mode','target','from','to'])delete old[k];Object.assign(old,body)} // already made records stay as they are
+  else S.recurring=(S.recurring||[]).concat([Object.assign({id:'r'+uid()},body,{paused:false,pauses:[],createdAt:Date.now()})]);
+  persist();closeSheet();render();toast(old?'已儲存，只影響之後才記下的紀錄':'已新增固定收支');
+  recurringCheck();
+}
+function recPause(id){const r=recById(id);if(!r||r.paused)return;
+  r.paused=true;r.pauses=(r.pauses||[]).concat([{from:today(),to:null}]);persist();closeSheet();render();toast('已暫停，恢復前不會記帳')}
+function recResume(id){const r=recById(id);if(!r)return;
+  r.paused=false;const p=recOpenPause(r);if(p)p.to=today();persist();closeSheet();render();toast('已恢復');recurringCheck()}
+function recDelete(id){if(!confirm('刪除這筆固定收支？已記下的紀錄會保留。'))return;
+  S.recurring=(S.recurring||[]).filter(r=>r.id!==id);persist();closeSheet();render();toast('已刪除，過去的紀錄會保留')}
 // editing a foreign record: the calculator shows the foreign amount, and the saved rate is kept
 function fxDraftFrom(d,t){
   if(!isFx(t))return;

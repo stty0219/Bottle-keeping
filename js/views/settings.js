@@ -144,6 +144,7 @@ function settingsView(){
   <p class="note" style="margin:0">收入不足計畫時，會依各罐計畫金額等比例分配。</p></div>`)
   +sec('cats','支出分類',`${cats.n} 個`,'',`<p class="note" style="margin-top:0">選了分類，就會自動從對應的罐子扣錢。按住左側的 ≡ 可以在同一個罐子內拖拉調整順序。</p>
   <div class="cgrps">${cats.html}</div>`)
+  +sec('rec','固定收支',(S.recurring||[]).length?`${S.recurring.length} 筆`:'',recPending().length?`${recPending().length} 筆待確認`:'',recurringHtml()) // v47
   +sec('cur','幣別',ledgerCurrencies().join('、')||'只有台幣','',currencyHtml())
   +sec('data','資料',cloudOn()?'已同步':'只存在這台裝置','',`<p class="note" style="margin-top:0">${cloudOn()?'資料已同步到雲端，這台裝置也保留一份，離線時照常可用。':'資料只存在這台裝置的瀏覽器中。換手機或清除瀏覽器資料前，請先匯出備份，或登入帳號開啟雲端同步。'}</p>
   <div class="filters">

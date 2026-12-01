@@ -87,3 +87,12 @@
 .fx-src{font-size:12px}
 .fx-src a{color:inherit}
 .fx-src .tbtn{min-height:0;padding:2px 4px;font-size:12px;text-decoration:underline}
+/* v47 固定收支 */
+.rec-list{display:grid}
+.rec-item{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;color:var(--ink)}
+.rec-item .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--chip);font-size:18px;flex:none}
+.rec-item .mid{flex:1;min-width:0;display:grid}
+.rec-item .t1{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-item .t2{font-size:13px;color:var(--muted)}
+.rec-item .t2 .neg{color:var(--neg);font-weight:600}
+.rec-item .amt{font-weight:600;flex:none}

@@ -21,6 +21,7 @@ const FILES = [
   'js/setup.js',         // migrate()、migrateAlloc()
   'js/calc.js',          // 計算核心
   'js/currency.js',      // 外幣：換算、匯率的取得與保存（v46）
+  'js/recurring.js',     // 固定收支（v47）：recurringDue()、recurringCheck()
   'js/views/home.js',    // saveView()、goalView()、checkGoals()
   'js/summary.js',       // monthData()、gradeOf()
   'js/reorder.js',       // shelfPos()（sharedSpend()、jarsList() 會用到）
