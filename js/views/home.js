@@ -6,6 +6,7 @@ function render(){
   v.innerHTML=tab==='home'?homeView():tab==='list'?listView():settingsView();
   if(tab==='list')highlightTerms(document.getElementById('listResults'));
   checkGoals();
+  updateBell(); // v47: pending recurring entries change with the records
 }
 
 function monthNav(){
@@ -213,7 +214,7 @@ function homeView(){
   const isNow=listMonth===curMonth();
   const any=S.txns.length||shared.length;
   const empty=!any?`<div class="empty">先記一筆收入，錢會依計畫分進各個罐子。</div>`:'';
-  return `${cloudOn()?invitesHtml():''}${monthNav()}${listMonth<curMonth()?`<button class="sumbtn" data-action="summary">📊 查看 ${+listMonth.slice(5)} 月結算</button>`:''}<div class="shelf">${jars}${sjars}</div>
+  return `${cloudOn()?invitesHtml():''}${recPendingHtml()}${monthNav()}${listMonth<curMonth()?`<button class="sumbtn" data-action="summary">📊 查看 ${+listMonth.slice(5)} 月結算</button>`:''}<div class="shelf">${jars}${sjars}</div>
   <div class="total"><span>${isNow?'目前':'月底'}${shared.length?'我的罐子':'所有罐子'}合計</span><b class="num ${total<0?'neg':''}">${money(total)}</b></div>
   ${empty}
   ${any?`<div class="total" style="margin-top:0;border-top:0"><span>這個月支出</span><span class="num"><b>${money(own+sm.total)}</b>${spendNote}${fullNote}</span></div>

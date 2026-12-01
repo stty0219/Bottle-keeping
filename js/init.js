@@ -1,11 +1,12 @@
 // 啟動流程、匯出／還原備份、匯出 CSV（init() 在 main.js 最後呼叫）
 function init(){
   S=loadLocal()||defaults();
-  migrate();migrateAlloc();migrateCover();migrateKind();migrateJarPlan();migrateJarOwner();migrateTheme();migrateColors();migrateCurrencies();saveLocal();
+  migrate();migrateAlloc();migrateCover();migrateKind();migrateJarPlan();migrateJarOwner();migrateTheme();migrateColors();migrateCurrencies();migrateRecurring();saveLocal();
   render();
   syncStatus();
   updateBell();setTimeout(()=>checkUpdate(true),8000);
   cloudInit();
+  recurringCheck(); // v47: this device only (or Firebase not set up); signed in, it waits until the ledger and records come from the server
   setTimeout(()=>{if(ledgerCurrencies().length)fxRefresh()},3000); // v46: at most once a day, so the rate is ready (and saved for offline use) before it is needed
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js?v='+encodeURIComponent(APP_VERSION)).catch(()=>{})}
 }

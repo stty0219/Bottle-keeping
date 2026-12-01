@@ -91,8 +91,9 @@ test/
     spending-grade.test.js  個人支出（#19）、評等
     migrate.test.js         舊資料轉換
     invariant.test.js       不變量（固定種子的隨機帳本）
+    recurring.test.js       固定收支（v47）：月底產生、補上錯過的月份、結束月份、暫停與多次暫停、不重複產生、略過與刪除、提醒確認不影響計算、今天的邊界
     currency.test.js        外幣（v46）：換算與四捨五入、保存的匯率、計算一律用台幣、手動修改台幣金額、沒有網路時的快取匯率（匯率服務用替身，不呼叫真的服務）
-  boot.test.js          用 jsdom 載入完整的 index.html，確認啟動沒有錯誤、三個分頁都能顯示
+  boot.test.js          用 jsdom 載入完整的 index.html，確認啟動沒有錯誤、三個分頁都能顯示；固定收支的畫面流程（v47：確認、刪除、設為固定收支、設定頁新增與暫停）
 ```
 
 - 計算核心的測試**不需要修改 App 的程式**：App 的檔案是一般 script，`load-core.js` 在隔離的 context 中依序載入，再用 `run()`、`call()`、`stats()` 讀取結果。

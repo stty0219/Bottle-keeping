@@ -93,7 +93,16 @@ document.addEventListener('click',e=>{
     case 'verified':checkVerified();break;
     case 'jaddc':{const j=Cloud.jars[el.dataset.jid];if(!j)break;j.categories=(j.categories||[]).concat([{id:uid(),emoji:'🏷️',name:'新分類'}]);saveJarMeta(el.dataset.jid,['categories']);render();break}
     case 'jdelc':{const j=Cloud.jars[el.dataset.jid];if(!j)break;j.categories=(j.categories||[]).filter(c=>c.id!==id);saveJarMeta(el.dataset.jid,['categories']);render();break}
-    case 'deltx':if(!confirm('確定刪除這筆紀錄？'))break;removeTxn(id);closeSheet();render();toast('已刪除');break;
+    case 'deltx':if(!confirm('確定刪除這筆紀錄？'))break;removeTxn(id);closeSheet();render();toast('已刪除');break; // a recurring record is added to recurringSkips (removeTxn)
+    // v47 固定收支（js/recurring.js、js/entry.js）
+    case 'recnew':openRecNew();break;
+    case 'recedit':openRecEdit(id);break;
+    case 'recok':openRecConfirm(id,el.dataset.m);break;
+    case 'recskip':{const r=recById(id);if(!confirm(`略過${recMonthName(el.dataset.m)}的「${r?recTitle(r).t:'固定收支'}」？這個月不會再記帳。`))break;recSkip(id,el.dataset.m);render();updateBell();toast('已略過這個月');break}
+    case 'recpause':recPause(id);break;
+    case 'recresume':recResume(id);break;
+    case 'recdel':recDelete(id);break;
+    case 'recgo':closeSheet();tab=el.dataset.t==='list'?'list':'home';if(tab==='list'){listBucket='all';listMonth=curMonth();listCat=null;resetPie()}render();window.scrollTo(0,0);break;
     case 'mshift':listMonth=shiftMonth(listMonth,+el.dataset.d);listCat=null;resetPie();render();break;
     case 'tolist':listBucket='all';tab='list';render();window.scrollTo(0,0);break;
     case 'pie':{const k=el.dataset.key;if(listBucket==='all'){listBucket=k;listCat=null;resetPie()}else listCat=listCat===k?null:k;render();break}
@@ -103,6 +112,7 @@ document.addEventListener('click',e=>{
     case 'delb':{
       const used=S.txns.some(t=>t.bucketId===id||(t.type==='income'&&t.mode==='one'&&t.target===id)||t.from===id||t.to===id)||S.categories.some(c=>c.bucketId===id)||Object.values(S.jarPlan||{}).some(jp=>(jp.hist||[]).some(x=>x.src===id&&+x.amt>0));
       if(S.buckets.length<=1){toast('至少要保留一個罐子');break}
+      if((S.recurring||[]).some(r=>(r.type==='income'&&r.mode==='one'&&r.target===id)||r.from===id||r.to===id)){toast('有固定收支在用這個罐子，先到「固定收支」修改或刪除');break} // v47
       if(used){toast('這個罐子有紀錄或分類在用，先把分類改到別的罐子');break}
       {const own=jarsList().find(j=>{const e=jarEff((S.jarPlan||{})[j.id],curMonth());return e&&e.src===id});if(own){toast(`「${own.name}」屬於這個罐子，先把它改到別的罐子`);break}}
       S.buckets=S.buckets.filter(b=>b.id!==id);
@@ -134,6 +144,7 @@ document.addEventListener('input',e=>{
     if(t.id==='note'){draft.note=t.value;return}
     if(t.id==='fxRate'){fxSetRate(t.value);return}
     if(t.id==='fxTwd'){fxSetTwd(t.value);return}
+    if(t.id==='recDay'){draft.rd.day=t.value;draft.rd.dayTouched=true;updateHint();return} // v47
   }
   const ed=t.dataset.edit;if(!ed||ed==='bcarry'||ed==='bkind'||ed==='bgoal')return; // bgoal applies on change, not while typing
   if(ed==='jname'||ed==='jcemoji'||ed==='jcname'){
@@ -173,7 +184,13 @@ document.addEventListener('change',e=>{
     if(t.id==='date'){ // v46: a new foreign record follows the date's rate; an existing one keeps its saved rate (重新取得匯率 to change)
       draft.date=t.value;
       if(dCur(draft)&&!draft.editId&&!draft.editShared&&!(draft.fx&&draft.fx.manual)){fxLoad(draft);syncAmount()}
+      if(draft.rd&&!draft.rd.dayTouched&&t.value){draft.rd.day=+t.value.slice(8);const e=document.getElementById('recDay');if(e)e.value=draft.rd.day} // v47: 每月幾號 follows the date until changed by hand
       updateHint();return}
+    // v47 固定收支
+    if(t.id==='recOn'){draft.recOn=t.checked;sheetRender();return}
+    if(t.id==='recHow'){draft.rd.how=t.value;updateHint();return}
+    if(t.id==='recStart'){draft.rd.startMonth=t.value;updateHint();return}
+    if(t.id==='recEnd'){draft.rd.endMonth=t.value;updateHint();return}
     if(t.id==='mode'){draft.mode=t.value;document.getElementById('tgtWrap').classList.toggle('hidden',t.value!=='one');updateHint();return}
     if(t.id==='tgt'){draft.target=t.value;updateHint();return}
     if(t.id==='from'){draft.from=t.value;updateHint();return}
