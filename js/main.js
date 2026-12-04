@@ -26,7 +26,7 @@ document.addEventListener('click',e=>{
     case 'tx':openTx(id);break;
     case 'stx':openShared(el.dataset.jid,id);break;
     case 'swdel':swipeDelete(el.dataset.ref);break;
-    case 'colorpick':openColor(id,el.dataset.jid);break;
+    case 'colorpick':openColor(id,el.dataset.jid,el.dataset.cal==='1');break;
     case 'cset':if(!colorUI.edit)applyColor(el.dataset.c);break;
     case 'cuse':applyColor(colorUI.custom);break;
     case 'cadd':addMyColor();break;
@@ -108,6 +108,9 @@ document.addEventListener('click',e=>{
     case 'pie':{const k=el.dataset.key;if(listBucket==='all'){listBucket=k;listCat=null;resetPie()}else listCat=listCat===k?null:k;render();break}
     case 'jump':listBucket=el.dataset.bucket;listCat=null;resetPie();tab='list';render();window.scrollTo(0,0);break;
     case 'lb':listBucket=el.dataset.b;listCat=null;resetPie();render();break;
+    // v48 明細的日曆：選日曆時清除搜尋（搜尋中一律顯示列表）
+    case 'lview':setListMode(el.dataset.v);if(listMode==='cal'&&listQuery)listQuery='';listCat=null;resetPie();render();break;
+    case 'calday':pickCalDay(el.dataset.d);break;
     case 'addb':S.buckets.push({id:'b_'+uid(),name:'新罐子',pct:0,amt:0,kind:'spend',carry:false,color:PALETTE[S.buckets.length%PALETTE.length]});persist();render();break; // v43: a new jar is a spending jar that resets every month
     case 'delb':{
       const used=S.txns.some(t=>t.bucketId===id||(t.type==='income'&&t.mode==='one'&&t.target===id)||t.from===id||t.to===id)||S.categories.some(c=>c.bucketId===id)||Object.values(S.jarPlan||{}).some(jp=>(jp.hist||[]).some(x=>x.src===id&&+x.amt>0));

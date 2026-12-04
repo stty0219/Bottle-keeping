@@ -96,3 +96,6 @@
 .rec-item .t2{font-size:13px;color:var(--muted)}
 .rec-item .t2 .neg{color:var(--neg);font-weight:600}
 .rec-item .amt{font-weight:600;flex:none}
+/* v48 日曆顏色 */
+.calset{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
+.calset>span:first-child{flex:1}

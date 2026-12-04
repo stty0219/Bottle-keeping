@@ -19,6 +19,8 @@ function defaults(){
 let S=null;               // state
 let tab='home';
 let listMonth=today().slice(0,7), listBucket='all', listCat=null, listQuery='', listAllMonths=false;
+let listMode=(()=>{try{return localStorage.getItem('fenguan-listview')==='cal'?'cal':'list'}catch(e){return 'list'}})(); // v48 明細：列表／日曆（這台裝置）
+let calDay=null; // v48 日曆選取的日期
 let draft=null;
 const LSK='fenguan-ledger-v1';
 
