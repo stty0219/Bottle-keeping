@@ -18,10 +18,11 @@ function migrateColors(){ // v29: the ledger has no myColors yet → bring in th
   return S.myColors.length>0;
 }
 
-let colorTarget=null; // {id} personal jar or {jid} shared jar
+let colorTarget=null; // {id} personal jar, {jid} shared jar, or {cal:true} the calendar colour (v48)
 let colorUI={custom:null,edit:false}; // custom: colour picked in the native picker but not applied yet
-function colorTargetObj(){if(!colorTarget)return null;return colorTarget.jid?Cloud.jars[colorTarget.jid]:bucketById(colorTarget.id)}
+function colorTargetObj(){if(!colorTarget)return null;if(colorTarget.cal)return {name:'日曆顏色',color:calColorOf('all')};return colorTarget.jid?Cloud.jars[colorTarget.jid]:bucketById(colorTarget.id)}
 function colorPreview(c){
+  if(colorTarget&&colorTarget.cal)return `<div class="cal-prev" aria-label="四個等級的深淺範例">${calSwatches(c,calSurface())}</div>`; // v48: four levels
   return `<div class="jar mini"><div class="fill" style="height:62%;background:${c}"></div><div class="jarpct num" style="color:${textOn(c)}">62%</div></div>`;
 }
 function colorBtn(c){
@@ -40,8 +41,8 @@ function myColorsHTML(){
 function customActHTML(){
   return colorUI.custom?`<button class="primary" data-action="cuse">使用這個顏色</button><button class="ghost" data-action="cadd">加入我的顏色</button>`:'';
 }
-function openColor(id,jid){
-  colorTarget=jid?{jid}:{id};colorUI={custom:null,edit:false};const o=colorTargetObj();if(!o)return;
+function openColor(id,jid,cal){
+  colorTarget=cal?{cal:true}:jid?{jid}:{id};colorUI={custom:null,edit:false};const o=colorTargetObj();if(!o)return;
   const cur=(o.color||'').toUpperCase();
   openSheet(`<div class="cprev"><span id="cprev">${colorPreview(o.color)}</span><div><b>${esc(o.name)}</b><div class="note num" id="chex">${esc(cur)}</div></div></div>
     <div class="emogrp">推薦顏色</div><div class="cgrid">${JAR_COLORS.map(colorBtn).join('')}</div>
@@ -73,10 +74,10 @@ function delMyColor(c){S.myColors=myColors().filter(x=>x!==c);persist();renderMy
 function toggleColorEdit(){colorUI.edit=!colorUI.edit;renderMyColors()}
 function applyColor(c){
   const o=colorTargetObj();if(!o||!isHex(c)){closeSheet();return}
-  o.color=c;
-  if(colorTarget.jid){ // write right away (not debounced) so an incoming snapshot can't bring back the old colour
+  if(colorTarget.cal){S.calColor=c;persist()} // v48: saved in the ledger, synced
+  else if(colorTarget.jid){o.color=c; // write right away (not debounced) so an incoming snapshot can't bring back the old colour
     if(cloudOn())Cloud.fs.collection('jars').doc(colorTarget.jid).update({color:c,updatedAt:FV().serverTimestamp()}).catch(e=>toast('共用罐沒有存到雲端：'+(e.code||'')));
-  }else persist();
+  }else{o.color=c;persist()}
   colorTarget=null;closeSheet();render();
 }
 

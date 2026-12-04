@@ -184,3 +184,70 @@ test('固定收支：自動記帳、確認、刪除後不再產生、設為固�
     w.close();
   }
 });
+
+test('明細的日曆（v48）：切換、點日期、搜尋時暫時切回列表、換月份、設定日曆顏色', async () => {
+  const seed = sampleLedger();
+  seed.txns.push(L.exp('2026-11-15', 350, 'trip'), L.exp('2026-11-20', 800, 'day')); // 今天、未來
+  const { window: w, problems } = await boot(seed);
+  const doc = w.document;
+  const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+  const cell = d => doc.querySelector(`.cal-d[data-d="${d}"]`);
+  try {
+    clickTab(w, 'list');
+    assert.ok(doc.querySelector('#view .pie'), '預設是列表：有圓餅圖');
+    doc.querySelector('.vseg [data-v="cal"]').click();
+    assert.equal(w.localStorage.getItem('fenguan-listview'), 'cal', '記住日曆');
+    assert.ok(doc.querySelector('#view .cal'), '顯示日曆');
+    assert.equal(doc.querySelector('#view .pie'), null, '日曆取代圓餅圖');
+    assert.equal(doc.querySelectorAll('#view .cal-d').length, 30, '11 月有 30 天');
+    assert.equal(doc.querySelectorAll('#view .cal-pad').length, 0, '2026-11-01 是星期日，從第一格開始');
+
+    // 每格：金額簡寫、無障礙標籤；今天預設選取；未來留白
+    assert.equal(cell('2026-11-03').getAttribute('aria-label'), '11 月 3 日，支出 $1,200');
+    assert.equal(cell('2026-11-03').querySelector('.cal-v').textContent, '1.2k');
+    assert.ok(cell('2026-11-03').getAttribute('style').includes('rgba('), '有支出的日子有底色');
+    assert.ok(cell('2026-11-04').classList.contains('none'), '沒有支出的日子');
+    assert.ok(cell('2026-11-15').classList.contains('today') && cell('2026-11-15').classList.contains('sel'), '當月預設選取今天');
+    assert.ok(cell('2026-11-20').classList.contains('fut') && !cell('2026-11-20').querySelector('.cal-v'), '未來的日子留白');
+    assert.ok(doc.getElementById('calDay').textContent.includes('支出 $350'));
+
+    // 點日期：顯示當天的紀錄（可以點開編輯、左滑刪除）
+    cell('2026-11-03').click();
+    assert.ok(cell('2026-11-03').classList.contains('sel') && !cell('2026-11-15').classList.contains('sel'));
+    const day = doc.getElementById('calDay');
+    assert.ok(day.textContent.includes('支出 $1,200'));
+    assert.equal(day.querySelectorAll('li.swipe .tx[data-action="tx"]').length, 1);
+
+    // 搜尋：暫時切回列表，清除後回到日曆
+    const q = doc.getElementById('lq');
+    q.value = '午餐'; fire(q, 'input');
+    assert.equal(doc.querySelector('#view .cal'), null, '搜尋時是列表');
+    assert.equal(doc.querySelector('.vseg [data-v="list"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(w.localStorage.getItem('fenguan-listview'), 'cal', '記住的值不變');
+    doc.querySelector('[data-action="qclear"]').click();
+    assert.ok(doc.querySelector('#view .cal'), '清除搜尋後回到日曆');
+
+    // 其他月份：不預設選取
+    const m = doc.getElementById('lm');
+    m.value = '2026-10'; fire(m, 'change');
+    assert.equal(doc.querySelector('.cal-d.sel'), null);
+    assert.ok(doc.getElementById('calDay').textContent.includes('點選日期查看紀錄'));
+    assert.equal(doc.querySelectorAll('#view .cal-pad').length, 4, '2026-10-01 是星期四');
+
+    // 篩選罐子：使用該罐子的顏色（日常 #1F7A80 → rgba(31,122,128,…)）
+    doc.querySelector('.chip[data-b="day"]').click();
+    assert.ok(cell('2026-10-08').getAttribute('style').includes('rgba(31,122,128,'));
+
+    // 設定頁：日曆顏色
+    clickTab(w, 'settings');
+    doc.querySelector('[data-action="colorpick"][data-cal="1"]').click();
+    assert.equal(doc.querySelectorAll('#sheet .cal-prev .cal-sw').length, 4, '預覽是四格深淺範例');
+    doc.querySelector('#sheet [data-action="cset"][data-c="#3D6FB6"]').click();
+    assert.equal(w.eval('S.calColor'), '#3D6FB6');
+
+    assert.deepEqual(problems, []);
+    assert.deepEqual(errlog(w), []);
+  } finally {
+    w.close();
+  }
+});

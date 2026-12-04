@@ -200,6 +200,7 @@ function listView(){
   if(isSJ(listBucket)&&!Cloud.jars[sjId(listBucket)])listBucket='all';
   return `${recPendingHtml()}<div style="display:grid;grid-template-columns:1fr;gap:12px">
     <input type="month" id="lm" value="${listMonth}" aria-label="選擇月份">
+    ${viewSegHtml()}
     <div class="filters">${chips}</div>
     <div class="search"><div class="sbox ${listQuery?'':'empty'}" id="sbox">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -211,7 +212,8 @@ function listView(){
 function listResultsHtml(){
   const terms=searchTerms(),q=terms.length>0,all=q&&listAllMonths;
   let items=monthItems(all?null:listMonth,listBucket);
-  if(listBucket==='all')listCat=null;
+  const cal=calOn(); // v48 日曆：取代圓餅圖與紀錄列表（搜尋時一律是列表）
+  if(listBucket==='all'||cal)listCat=null;
   const catOf=t=>t.jarSpend?SJ+t.jid:t.jid?(t.kind==='expense'?(t.catKey||t.catName||'?'):null):(t.type==='expense'?(t.catId||'?'):null);
   let shown=listCat?items.filter(t=>catOf(t)===listCat):items;
   if(q)shown=shown.filter(t=>noteMatch(t,terms));
@@ -265,6 +267,7 @@ function listResultsHtml(){
       ?`共用支出 <b>${money(shOut)}</b>（你的份額 ${money(shMine)}）<br>撥入 <b>${money(sumIn)}</b>${sumCov?`・超支墊付 <b>${money(sumCov)}</b>`:''}`
       :`支出 <b>${money(sumOut)}</b>　收入 <b>${money(sumIn)}</b>${jarNoteLine}${fullNote}`}</span></div>`;
   const empty=q?`<div class="empty">${all?'所有月份':'這個月'}沒有符合「${esc(listQuery.trim())}」的紀錄。${all?'':'<br>可以切換到「所有月份」試試看。'}</div>`:'<div class="empty">這個月還沒有紀錄。</div>';
+  if(cal)return `${settleHtml(sys)}${coverHtml(covs)}${totalLine}${calendarHtml()}`;
   return `${settleHtml(sys)}${coverHtml(covs)}${totalLine}
     ${q?'':pieHtml()}
     ${listCat?`<button class="catfilter" data-action="pie" data-key="${esc(listCat)}">只看：${esc(catLabel)}　✕</button>`:''}
@@ -281,4 +284,4 @@ function highlightTerms(root){
       const span=document.createElement('span');span.innerHTML=esc(n.nodeValue).replace(re,'<mark>$1</mark>');n.replaceWith(...span.childNodes)});
   });
 }
-function refreshResults(){const r=document.getElementById('listResults');if(r){r.innerHTML=listResultsHtml();highlightTerms(r)}}
+function refreshResults(){const r=document.getElementById('listResults');if(r){r.innerHTML=listResultsHtml();highlightTerms(r)}syncViewSeg()}

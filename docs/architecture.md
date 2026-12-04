@@ -73,7 +73,7 @@ flowchart TB
 
 | 層 | 主要檔案 |
 |---|---|
-| 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
+| 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`calendar.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
 | 計算核心 | `calc.js`（評等在 `summary.js`）；外幣換算 `currency.js`（v46） |
 | 狀態與同步 | `state.js`、`cloud.js`、`shared-jars.js`、`account.js`、`report.js`；固定收支 `recurring.js`（v47） |
 | 平台 | `sw.js`、`config.js`、`changelog.js`、`notify.js`、`setup.js`、`init.js` |
@@ -91,7 +91,7 @@ css/
   base.css             配色變數（含深色模式）、版面、共用元件、分頁列、提示訊息、動態效果
   notify.css           通知鈴鐺與通知面板
   home.css             總覽：罐子、各罐收支、拖拉排序、超支樣式
-  list.css             明細：紀錄列、月初結算、圓餅圖、搜尋、左滑刪除
+  list.css             明細：紀錄列、月初結算、圓餅圖、搜尋、左滑刪除、列表／日曆切換與日曆（v48）
   sheet.css            底部表單：記帳、計算機鍵盤、分類面板、emoji 與顏色面板
   settings.css         設定頁
   dev.css              開發者選項
@@ -121,6 +121,7 @@ docs/                  專案文件
 | `calc.js` | 計算核心：罐子類型（`isSave()`、`carries()`）、計畫分配、共用罐撥款、結轉、月底結算、超支墊付、共用罐超支平分；`migrateCover()`、`migrateKind()`、`migrateJarPlan()`、`migrateJarOwner()` |
 | `views/home.js` | `render()`、總覽頁、儲蓄目標（`goalView()`、`checkGoals()`，v44）；以及明細與總覽共用的紀錄清單 `monthItems()`、`jarSpendItems()`、`sharedExpenseItems()` |
 | `views/list.js` | 明細頁：紀錄列、月初結算、本月超支墊付、圓餅圖、搜尋 |
+| `calendar.js` | 明細的日曆（v48）：每日一般支出 `calDaySpend()`、四個等級 `calLevels()`、金額簡寫 `calShort()`、日曆顏色 `calColorOf()`（這四個是純函式，見 [calculation-rules.md](calculation-rules.md#12-明細的日曆v48)）；列表／日曆切換、日曆與選取日的紀錄 |
 | `views/settings.js` | 設定頁（分區展開狀態、支出分類分組） |
 | `summary.js` | 月結算畫面、評等、結算風格 `THEMES`、`migrateTheme()` |
 | `dev.js` | 開發者選項（連點設定頁的版本號 7 次開啟）：評等條件、結算風格、更新紀錄、回報管理 |
@@ -141,7 +142,7 @@ docs/                  專案文件
 ```
 firebase-config.js → Firebase SDK（app、auth、firestore compat）
 → js/config.js → changelog.js → state.js → cloud.js → shared-jars.js → account.js
-→ setup.js → notify.js → init.js → calc.js → currency.js → recurring.js → views/home.js → views/list.js
+→ setup.js → notify.js → init.js → calc.js → currency.js → recurring.js → views/home.js → views/list.js → calendar.js
 → views/settings.js → summary.js → dev.js → report.js → sheet.js → color.js
 → entry.js → ui.js → reorder.js → main.js
 ```
@@ -211,7 +212,8 @@ flowchart TB
 | `currencies[]` | 已新增的外幣代碼（v46），例如 `['JPY']`。沒有這個欄位時由 `migrateCurrencies()` 補上日幣；使用者刪光了就是空陣列。台幣一律可以選，不在清單中 |
 | `recurring[]` | 固定收支的設定（v47），見下方「固定收支的設定」 |
 | `recurringSkips[]` | 被略過或被使用者刪除的月份（v47），每筆是 `'{設定id}_{YYYY-MM}'`，這些月份之後不再產生。**只用 `arrayUnion`／`arrayRemove` 寫入雲端**（不放進 `persist()`），避免兩台裝置互相覆蓋；只有還原備份、清除資料時整份寫入 |
-| `myColors[]` | 我的顏色（色碼，最多 16 個；個人罐子與共用罐的顏色面板共用） |
+| `myColors[]` | 我的顏色（色碼，最多 16 個；個人罐子、共用罐與日曆顏色的面板共用） |
+| `calColor` | 明細日曆的主色（v48，色碼）；沒有設定（`null` 或沒有這個欄位）時使用預設的 `#E07B39`。在設定頁「顯示」修改 |
 | `gradeRules` | 評等條件 `{sRate, aRate, bMaxOver}`；`null` 時使用預設值 |
 | `sumTheme` | 月結算風格 id |
 | `themeText{}` | 各風格自訂的稱號與評語 `{<風格id>: {titles, comments}}` |
@@ -286,6 +288,7 @@ flowchart TB
 | `fenguan-colors` | v28 的「最近使用」顏色，只在轉入「我的顏色」時讀取 |
 | `fenguan-fx` | 匯率（v46）：`{date, day, rates, hist}`。`date` 是匯率日期、`day` 是這台裝置最後一次取得成功的日期、`rates` 是 `{JPY: 1 日圓的台幣, …}`；`hist` 是查過的歷史匯率 `{日期: {date, rates}}`，最多保留 30 天份 |
 | `fenguan-recseen` | 這台裝置上次打開通知面板的時間（v47）；之後才自動記入的固定收支顯示在鈴鐺 |
+| `fenguan-listview` | 明細的檢視方式（v48）：`list`／`cal`。搜尋時暫時顯示列表，不改這個值 |
 | `fenguan-cur` | 這台裝置上次記支出使用的幣別（v46）；不在帳本的幣別清單中時改用台幣 |
 
 ### Firestore
@@ -300,7 +303,7 @@ reports/{reportId}                 App 內回報
 reports/{reportId}/images/{n}      回報的圖片
 ```
 
-**`ledgers/{ledgerId}`**：`name`、`owner`、`members[]`（只有本人）、`createdAt`、`updatedAt`，以及 `S` 中會同步的欄位（`buckets`、`categories`、`allocMode`、`excessTo`、`sweepTo`、`remainderId`、`jarPlan`、`shelfOrder`、`gradeRules`、`sumTheme`、`themeText`、`myColors`、`jarOwnerV36`、`jarOwnerNote`、`kindV43`、`kindNote`、`gradeComments`、`currencies`、`recurring`）。另有 `recurringSkips`（v47），只用 `arrayUnion`／`arrayRemove` 寫入。
+**`ledgers/{ledgerId}`**：`name`、`owner`、`members[]`（只有本人）、`createdAt`、`updatedAt`，以及 `S` 中會同步的欄位（`buckets`、`categories`、`allocMode`、`excessTo`、`sweepTo`、`remainderId`、`jarPlan`、`shelfOrder`、`gradeRules`、`sumTheme`、`themeText`、`myColors`、`jarOwnerV36`、`jarOwnerNote`、`kindV43`、`kindNote`、`gradeComments`、`currencies`、`recurring`、`calColor`）。另有 `recurringSkips`（v47），只用 `arrayUnion`／`arrayRemove` 寫入。
 
 **`jars/{jarId}`**：`owner`、`members[]`、`memberInfo{uid: {name, email}}`、`name`、`color`、`categories[]`（共用分類 `{id, emoji, name}`，陣列順序即顯示順序，在設定頁「支出分類」管理）、`createdAt`、`updatedAt`。v45 起所有成員都能修改 `name`、`color`、`categories`；`owner`、`members`、`memberInfo` 依原本的規則（邀請、退出、移除成員）。
 
