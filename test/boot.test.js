@@ -31,7 +31,8 @@ function sampleLedger() {
   });
 }
 
-async function boot(seed) {
+// local：其他要預先放進這台裝置 localStorage 的值（例如 v49 的 fenguan-hideinc）
+async function boot(seed, local) {
   const problems = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('error', (...a) => problems.push('console.error: ' + a.join(' ')));
@@ -63,6 +64,7 @@ async function boot(seed) {
         class D extends R{constructor(...a){super(...(a.length?a:[T]))}static now(){return T}}window.Date=D;})()`);
       window.addEventListener('error', e => problems.push(`window error: ${e.message} (${e.filename}:${e.lineno})`));
       if (seed) window.localStorage.setItem('fenguan-ledger-v1', JSON.stringify(seed));
+      for (const [k, v] of Object.entries(local || {})) window.localStorage.setItem(k, v);
     },
   });
   const { window } = dom;
@@ -245,6 +247,92 @@ test('明細的日曆（v48）：切換、點日期、搜尋時暫時切回列�
     doc.querySelector('#sheet [data-action="cset"][data-c="#3D6FB6"]').click();
     assert.equal(w.eval('S.calColor'), '#3D6FB6');
 
+    assert.deepEqual(problems, []);
+    assert.deepEqual(errlog(w), []);
+  } finally {
+    w.close();
+  }
+});
+
+test('隱藏收入金額（v49）：切換、重新啟動後維持、日曆與搜尋、編輯時顯示真實金額、支出與總覽不受影響', async () => {
+  const seed = sampleLedger();
+  seed.txns[3].note = '十一月薪水'; // 2026-11-01 的收入 45,000
+  const MASK = '＊＊＊＊';
+  const incRow = doc => [...doc.querySelectorAll('#view .tx[data-action="tx"]')].find(b => b.textContent.includes('十一月薪水'));
+  const eye = doc => doc.querySelector('#view [data-action="hideinc"]');
+  let { window: w, problems } = await boot(seed);
+  let doc = w.document;
+  try {
+    clickTab(w, 'home');
+    const homeBefore = view(w).innerHTML;
+    clickTab(w, 'list');
+    // 預設顯示
+    assert.equal(w.localStorage.getItem('fenguan-hideinc'), null);
+    assert.equal(eye(doc).getAttribute('aria-label'), '隱藏收入金額');
+    assert.ok(incRow(doc).querySelector('.amt').textContent.includes('+$45,000'));
+    const totalBefore = doc.querySelector('#view .total').textContent;
+    assert.ok(totalBefore.includes('收入 $45,000'));
+
+    // 隱藏：收入列的金額與分配明細、合計列的收入都變成＊＊＊＊；名稱、罐子照常顯示
+    eye(doc).click();
+    assert.equal(w.localStorage.getItem('fenguan-hideinc'), '1');
+    assert.equal(eye(doc).getAttribute('aria-label'), '顯示收入金額');
+    assert.equal(doc.activeElement, eye(doc), '焦點留在眼睛按鈕');
+    const row = incRow(doc);
+    assert.equal(row.querySelector('.amt').textContent, MASK);
+    assert.ok(!row.textContent.includes('$'), '收入列不露出任何金額（含分配明細）');
+    assert.ok(row.querySelector('.t2').textContent.includes('日常 ' + MASK), '罐子名稱照常顯示');
+    assert.equal(row.querySelector('.mask').getAttribute('aria-label'), '金額已隱藏');
+    const total = doc.querySelector('#view .total').textContent;
+    assert.ok(total.includes('收入 ' + MASK) && !total.includes('45,000'));
+    // 支出、轉移不受影響
+    assert.equal(total, totalBefore.replace('收入 $45,000', '收入 ' + MASK), '合計列只有收入被隱藏，支出照常顯示');
+    assert.ok(view(w).textContent.includes('−$1,200'), '支出金額照常顯示');
+    assert.ok(view(w).textContent.includes('$5,000'), '轉移金額照常顯示');
+
+    // 篩選個人罐子：合計列的收入（分到這個罐子的部分）也隱藏
+    doc.querySelector('.chip[data-b="day"]').click();
+    assert.ok(doc.querySelector('#view .total').textContent.includes('收入 ' + MASK));
+    doc.querySelector('.chip[data-b="all"]').click();
+
+    // 搜尋結果也隱藏
+    const q = doc.getElementById('lq');
+    q.value = '薪水'; q.dispatchEvent(new w.Event('input', { bubbles: true }));
+    assert.equal(incRow(doc).querySelector('.amt').textContent, MASK);
+    assert.ok(eye(doc), '搜尋時也有眼睛按鈕');
+    doc.querySelector('[data-action="qclear"]').click();
+
+    // 點開隱藏中的收入：編輯表單顯示真實金額
+    incRow(doc).click();
+    assert.match(doc.getElementById('amtBox').textContent, /45,?000/);
+    w.eval('closeSheet()');
+
+    // 日曆下方的當日紀錄也隱藏
+    doc.querySelector('.vseg [data-v="cal"]').click();
+    doc.querySelector('.cal-d[data-d="2026-11-01"]').click();
+    assert.equal(incRow(doc).querySelector('.amt').textContent, MASK);
+    assert.ok(eye(doc), '日曆檢視也有眼睛按鈕');
+    doc.querySelector('.vseg [data-v="list"]').click();
+
+    // 總覽不受影響
+    clickTab(w, 'home');
+    assert.equal(view(w).innerHTML, homeBefore);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(errlog(w), []);
+  } finally {
+    w.close();
+  }
+
+  // 重新啟動：維持隱藏；再點一次恢復顯示
+  ({ window: w, problems } = await boot(seed, { 'fenguan-hideinc': '1' }));
+  doc = w.document;
+  try {
+    clickTab(w, 'list');
+    assert.equal(incRow(doc).querySelector('.amt').textContent, MASK, '重新啟動後維持隱藏');
+    eye(doc).click();
+    assert.equal(w.localStorage.getItem('fenguan-hideinc'), '0');
+    assert.ok(incRow(doc).querySelector('.amt').textContent.includes('+$45,000'));
+    assert.equal(doc.querySelector('#view .mask'), null);
     assert.deepEqual(problems, []);
     assert.deepEqual(errlog(w), []);
   } finally {

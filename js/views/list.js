@@ -1,6 +1,17 @@
 // 明細頁：紀錄列、月初結算、圓餅圖、搜尋
+// v49 隱藏收入金額：只影響明細頁的收入列與合計列的收入（總覽的紀錄不隱藏）；記在這台裝置，不跟著帳本同步，預設顯示
+const HIDE_INC_KEY='fenguan-hideinc';
+let hideInc=(()=>{try{return localStorage.getItem(HIDE_INC_KEY)==='1'}catch(e){return false}})();
+function setHideInc(v){hideInc=!!v;try{localStorage.setItem(HIDE_INC_KEY,hideInc?'1':'0')}catch(e){}}
+// mask：只有明細頁（列表、日曆）傳入 hideInc；總覽的「這個月的紀錄」共用 txRow，但不隱藏
+const incAmt=(n,sign,mask)=>mask?'<em class="mask" role="img" aria-label="金額已隱藏">＊＊＊＊</em>':(sign||'')+money(n);
+const EYE_OPEN='<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+const EYE_OFF=EYE_OPEN+'<path d="m3 3 18 18"/>';
+function hideIncBtn(){
+  return `<button class="eyebtn" data-action="hideinc" aria-label="${hideInc?'顯示收入金額':'隱藏收入金額'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${hideInc?EYE_OFF:EYE_OPEN}</svg></button>`;
+}
 // inAll: 全部 / the overview — a shared expense shows as 「美樂蒂・你記錄」 (full amount, display only)
-const rowOf=(t,inAll)=>t.sys?sysRow(t):t.jarSpend?jarSpendRow(t):t.jid?sharedRow(t,false,inAll):txRow(t);
+const rowOf=(t,inAll,mask)=>t.sys?sysRow(t):t.jarSpend?jarSpendRow(t):t.jid?sharedRow(t,false,inAll):txRow(t,mask);
 // my monthly contribution / overspending cover, shown as spending of the jar it comes from: title = shared jar name
 function jarSpendRow(t,noTap){
   const b=bucketById(t.src),sub=t.kind==='contrib'?'每月撥款':'超支墊付';
@@ -99,10 +110,10 @@ function sharedRow(t,noSwipe,inAll){
     <div class="t2"><span class="dot" style="background:${j.color||'#999'}"></span>${t2}</div></span><span class="amt num ${cls}${isFx(t)?' fx':''}">${isFx(t)?fxAmtHtml(t,sign):sign+money(t.amount)}</span></button></li>`;
 }
 function sortTx(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)}
-function txRow(t){
+function txRow(t,mask){
   let ic='💵',t1='',t2='',amt='',cls='';
   if(t.type==='expense'){const c=catById(t.catId);const b=bucketById(t.bucketId);ic=c?c.emoji:'🧾';t1=c?c.name:'已刪除分類';t2=`<span class="dot" style="background:${b?b.color:'#999'}"></span>${esc(b?b.name:'—')}${t.note?'｜'+esc(t.note):''}`;amt=isFx(t)?fxAmtHtml(t,'−'):'−'+money(t.amount);if(isFx(t))cls='fx'}
-  else if(t.type==='income'){t1=t.note||'收入';t2=(t.mode==='one'?'全部放入・':'依計畫・')+Object.entries(incAlloc(t)).filter(([,v])=>v).map(([k,v])=>`${esc(nameOf(k))} ${money(v)}`).join('、');amt='+'+money(t.amount);cls='in'}
+  else if(t.type==='income'){t1=t.note||'收入';t2=(t.mode==='one'?'全部放入・':'依計畫・')+Object.entries(incAlloc(t)).filter(([,v])=>v).map(([k,v])=>`${esc(nameOf(k))} ${incAmt(v,'',mask)}`).join('、');amt=incAmt(t.amount,'+',mask);cls='in'}
   else{ic='🔁';t1=`${nameOf(t.from)} → ${nameOf(t.to)}`;t2=t.note?esc(t.note):'罐子間轉移';amt=money(t.amount)}
   return `<li class="swipe">${delAct('p:'+t.id)}<button class="tx" data-action="tx" data-id="${t.id}"><span class="ic">${ic}</span><span class="mid"><div class="t1">${esc(t1)}${t.recurringId?'<span class="rtag">固定</span>':''}</div><div class="t2">${t2}</div></span><span class="amt num ${cls}">${amt}</span></button></li>`;
 }
@@ -255,17 +266,18 @@ function listResultsHtml(){
       const yr=all?d.getFullYear()+'年':'';
       const sum=[ds?`支出 ${money(ds)}`:'',sh?`<span class="dsh">${sh}</span>`:''].filter(Boolean).join('・');
       html+=`<div class="day"><span>${yr}${d.getMonth()+1}月${d.getDate()}日 週${'日一二三四五六'[d.getDay()]}</span>${sum?`<span class="dsum num">${sum}</span>`:''}</div><ul class="txs">`;last=t.date}
-    html+=rowOf(t,inAll);
+    html+=rowOf(t,inAll,hideInc);
   }
   const foundShText=shText(foundSh);
   if(last)html+='</ul>';
   let catLabel='';
   if(listCat){const s=(pieData().slices.find(s=>s.key===listCat)||{});const c=resolveCat(listCat);catLabel=s.name||(c&&c.name)||'這個分類'}
+  const eye=isSJ(listBucket)?'':hideIncBtn(); // v49：共用罐沒有個人收入，不顯示
   const totalLine=q
-    ?`<div class="total"><span>${all?'所有月份':'這個月'}</span><span class="num" style="text-align:right">找到 <b>${shown.length}</b> 筆　支出 <b>${money(found)}</b>${foundShText?`・<span class="dsh">${foundShText}</span>`:''}</span></div>`
-    :`<div class="total"><span>這個月</span><span class="num" style="text-align:right">${isSJ(listBucket)
+    ?`<div class="total"><span class="tl">${all?'所有月份':'這個月'}${eye}</span><span class="num" style="text-align:right">找到 <b>${shown.length}</b> 筆　支出 <b>${money(found)}</b>${foundShText?`・<span class="dsh">${foundShText}</span>`:''}</span></div>`
+    :`<div class="total"><span class="tl">這個月${eye}</span><span class="num" style="text-align:right">${isSJ(listBucket)
       ?`共用支出 <b>${money(shOut)}</b>（你的份額 ${money(shMine)}）<br>撥入 <b>${money(sumIn)}</b>${sumCov?`・超支墊付 <b>${money(sumCov)}</b>`:''}`
-      :`支出 <b>${money(sumOut)}</b>　收入 <b>${money(sumIn)}</b>${jarNoteLine}${fullNote}`}</span></div>`;
+      :`支出 <b>${money(sumOut)}</b>　收入 <b>${incAmt(sumIn,'',hideInc)}</b>${jarNoteLine}${fullNote}`}</span></div>`;
   const empty=q?`<div class="empty">${all?'所有月份':'這個月'}沒有符合「${esc(listQuery.trim())}」的紀錄。${all?'':'<br>可以切換到「所有月份」試試看。'}</div>`:'<div class="empty">這個月還沒有紀錄。</div>';
   if(cal)return `${settleHtml(sys)}${coverHtml(covs)}${totalLine}${calendarHtml()}`;
   return `${settleHtml(sys)}${coverHtml(covs)}${totalLine}
