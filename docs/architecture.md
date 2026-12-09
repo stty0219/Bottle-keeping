@@ -289,6 +289,7 @@ flowchart TB
 | `fenguan-fx` | 匯率（v46）：`{date, day, rates, hist}`。`date` 是匯率日期、`day` 是這台裝置最後一次取得成功的日期、`rates` 是 `{JPY: 1 日圓的台幣, …}`；`hist` 是查過的歷史匯率 `{日期: {date, rates}}`，最多保留 30 天份 |
 | `fenguan-recseen` | 這台裝置上次打開通知面板的時間（v47）；之後才自動記入的固定收支顯示在鈴鐺 |
 | `fenguan-listview` | 明細的檢視方式（v48）：`list`／`cal`。搜尋時暫時顯示列表，不改這個值 |
+| `fenguan-hideinc` | 明細頁是否隱藏收入金額（v49）：`1` 隱藏／`0` 顯示，沒有設定時顯示。只影響明細頁的收入列與合計列的收入，不跟著帳本同步 |
 | `fenguan-cur` | 這台裝置上次記支出使用的幣別（v46）；不在帳本的幣別清單中時改用台幣 |
 
 ### Firestore

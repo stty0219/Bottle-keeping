@@ -78,3 +78,8 @@ li.swipe .tx{position:relative;z-index:1;background:var(--bg);transition:transfo
 .cal-hint{padding:18px 0}
 .cal-prev{display:inline-flex;gap:6px}
 .cprev .cal-prev .cal-sw{width:30px;height:30px;border-radius:8px}
+/* v49 隱藏收入金額：合計列的眼睛按鈕；負的上下邊距讓點擊範圍變大但不撐高合計列 */
+.total .tl{display:inline-flex;align-items:center}
+.eyebtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:-12px 0 -12px 2px;padding:0;border:0;border-radius:10px;background:none;color:var(--muted)}
+.eyebtn svg{width:19px;height:19px}
+.mask{font-style:normal;letter-spacing:1px}

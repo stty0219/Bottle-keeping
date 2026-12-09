@@ -105,7 +105,7 @@ function calDayHtml(){
   const items=monthItems(listMonth,listBucket).filter(t=>t.date===calDay);
   const v=calDaySpend(listMonth,listBucket)[calDay]||0,d=new Date(calDay+'T00:00');
   return `<div class="day"><span>${d.getMonth()+1}月${d.getDate()}日 週${'日一二三四五六'[d.getDay()]}</span>${v?`<span class="dsum num">支出 ${money(v)}</span>`:''}</div>
-    ${items.length?`<ul class="txs">${items.map(t=>rowOf(t,listBucket==='all')).join('')}</ul>`:'<div class="empty cal-hint">這一天沒有紀錄。</div>'}`;
+    ${items.length?`<ul class="txs">${items.map(t=>rowOf(t,listBucket==='all',hideInc)).join('')}</ul>`:'<div class="empty cal-hint">這一天沒有紀錄。</div>'}`;
 }
 // 點日期：只更新日曆與下方的紀錄，不重繪整頁（保留捲動位置）
 function pickCalDay(d){
