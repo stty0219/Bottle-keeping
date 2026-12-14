@@ -99,3 +99,13 @@
 /* v48 日曆顏色 */
 .calset{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px}
 .calset>span:first-child{flex:1}
+/* v50 子分類：主分類那一列下方的展開按鈕與子分類清單 */
+.csub-t{grid-column:3/-1;justify-self:start;display:flex;align-items:center;gap:6px;background:none;border:0;padding:2px 2px;margin-top:-2px;min-height:32px;color:var(--muted);font-size:13px}
+.csub-t .chev{display:inline-block;width:12px;text-align:center;font-size:16px;line-height:1;transition:transform .2s}
+.csub-t[aria-expanded="true"] .chev{transform:rotate(90deg)}
+:root[data-motion="reduce"] .csub-t .chev,:root[data-motion="off"] .csub-t .chev{transition:none}
+.csub{grid-column:1/-1;margin:2px 0 4px 24px;padding-left:10px;border-left:2px solid var(--line)}
+.csub[hidden]{display:none}
+.csub .cgrp-add{margin-top:6px}
+.set-item.cat-item.crow.sc{grid-template-columns:24px 48px minmax(0,1fr) auto 36px}
+.sc-note{font-size:12px;color:var(--muted);white-space:nowrap}

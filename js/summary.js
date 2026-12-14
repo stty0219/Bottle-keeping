@@ -103,14 +103,20 @@ function daysIn(mk){const [y,m]=mk.split('-').map(Number);return new Date(y,m,0)
 function monthData(mk){
   const inc=S.txns.filter(t=>t.type==='income'&&t.date.slice(0,7)===mk).reduce((a,t)=>a+t.amount,0);
   const exps=[];
-  for(const t of S.txns)if(t.type==='expense'&&t.date.slice(0,7)===mk){const c=catById(t.catId);exps.push({key:t.catId||'?',name:c?c.name:'已刪除分類',emoji:c?c.emoji:'🧾',amount:t.amount,full:t.amount,date:t.date,note:t.note||'',shared:false,mine:true})}
+  // v50: ranked by main category; sub = the sub-category's id, or CAT_UNSPLIT (未細分) when the main category has sub-categories
+  for(const t of S.txns)if(t.type==='expense'&&t.date.slice(0,7)===mk){
+    const k=t.catId||'?',root=catRootId(k),c=catById(root),sc=root!==k?catById(k):null;
+    const sub=root!==k?k:catSubs(root).length?CAT_UNSPLIT:null;
+    exps.push({key:root,name:c?c.name:'已刪除分類',emoji:c?catEmoji(c):'🧾',sub,subName:sub===CAT_UNSPLIT?'未細分':sub?(sc?sc.name:'已刪除分類'):'',amount:t.amount,full:t.amount,date:t.date,note:t.note||'',shared:false,mine:true})}
   // v36: money I put into a shared jar (contribution + cover) is my spending, one category per shared jar;
   // the shared jar's own expenses are not counted again
   const st=stats(null,mk);
   for(const b of S.buckets)for(const p of ((st[b.id]||{}).jarParts||[]))for(const kind of ['contrib','cover'])if(p[kind])
     exps.push({key:p.id,name:jarName(sjId(p.id)),emoji:'🫙',amount:p[kind],full:p[kind],date:mk+'-01',note:(kind==='contrib'?'每月撥款':'超支墊付')+'・從'+b.name,shared:false,jar:true,mine:true});
   const spend=exps.reduce((a,e)=>a+e.amount,0);
-  const cats={};for(const e of exps){const g=cats[e.key]||(cats[e.key]={key:e.key,name:e.name,emoji:e.emoji,jar:!!e.jar,value:0,count:0,n:0});g.value+=e.amount;g.n++;if(e.mine)g.count++}
+  const cats={};for(const e of exps){const g=cats[e.key]||(cats[e.key]={key:e.key,name:e.name,emoji:e.emoji,jar:!!e.jar,value:0,count:0,n:0,subs:[]});g.value+=e.amount;g.n++;if(e.mine)g.count++
+    if(e.sub){let s=g.subs.find(x=>x.key===e.sub);if(!s)g.subs.push(s={key:e.sub,name:e.subName,value:0,n:0});s.value+=e.amount;s.n++}}
+  for(const g of Object.values(cats))g.subs.sort((a,b)=>b.value-a.value); // v50: each main category's sub-categories (and 未細分), largest first
   // spending jars: 花了 / 可用 (transfers count in the month). v43 savings jars: 本月淨存 and 累積 (save = saveView()); v44 goal = goalView() (current goal)
   const jars=S.buckets.map(b=>{const s=st[b.id]||{open:0,monthIn:0,monthOut:0,bal:0};return {name:b.name,color:b.color,save:isSave(b)&&st[b.id]?saveView(s):null,goal:st[b.id]?goalView(b,s.bal):null,avail:Math.max(0,s.open)+s.monthIn+(s.xferIn||0),spent:s.monthOut+(s.jarOut||0),xferOut:s.xferOut||0,bal:s.bal,short:s.short||0,over:s.over||0,coveredBy:s.coveredBy||null,covered:s.covered||0}});
   const sjars=jarsList().map(j=>{const s=jarStats(j.id,mk);return {name:j.name,color:j.color,avail:Math.max(0,s.open)+s.monthIn,spent:s.monthOut,bal:s.bal,shared:true}});
@@ -149,11 +155,14 @@ function catDetail(d,key){
   const s=sumSort(),list=d.exps.filter(e=>e.key===key).slice();
   list.sort((a,b)=>s==='amt_desc'?b.amount-a.amount:s==='amt_asc'?a.amount-b.amount:s==='date_desc'?(b.date<a.date?-1:b.date>a.date?1:0):(a.date<b.date?-1:a.date>b.date?1:0));
   const all=sumState.all.has(key),shown=all?list:list.slice(0,10);
-  return `<div class="cdet"><div class="cdh"><span>${list.length} 筆</span>
+  // v50: a main category with sub-categories lists their amounts first, then the records (each naming its sub-category)
+  const g=d.cats.find(c=>c.key===key),subs=g&&g.subs||[],tot=g?g.value:0;
+  const subHtml=subs.length?`<div class="csubs">${subs.map(s=>`<div class="csr"><span class="nm">${esc(s.name)}</span><span class="am num">${money(s.value)}<small>${pct(s.value,tot)}%・${s.n} 筆</small></span></div>`).join('')}</div>`:'';
+  return `${subHtml}<div class="cdet"><div class="cdh"><span>${list.length} 筆</span>
     <label class="sortb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>${SORTS.find(x=>x[0]===s)[1]}
       <select data-edit="sumsort" aria-label="排序方式">${SORTS.map(([v,l])=>`<option value="${v}" ${v===s?'selected':''}>${l}</option>`).join('')}</select></label></div>
     ${shown.map(e=>`<div class="cd"><span class="dt">${+e.date.slice(5,7)}/${+e.date.slice(8)}</span>
-      <span class="nt">${e.note?esc(e.note):'<span class="flat">（無備註）</span>'}${e.shared?`<small>總額 ${money(e.full)}・${esc(e.by)}記錄</small>`:''}</span>
+      <span class="nt">${e.subName?`<span class="csn">${esc(e.subName)}</span>`:''}${e.note?esc(e.note):'<span class="flat">（無備註）</span>'}${e.shared?`<small>總額 ${money(e.full)}・${esc(e.by)}記錄</small>`:''}</span>
       <span class="am num">${money(e.amount)}</span></div>`).join('')}
     ${list.length>shown.length?`<button class="cdmore" data-action="catmore" data-k="${esc(key)}">顯示全部 ${list.length} 筆</button>`:''}</div>`;
 }

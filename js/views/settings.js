@@ -55,14 +55,34 @@ function catGroupsHtml(){
         `<button class="ghost cgrp-add" data-action="jaddc" data-jid="${jid}">新增分類</button>`);
     }
     const b=bucketById(id);if(!b)return '';
-    const cs=S.categories.filter(c=>c.bucketId===b.id);
-    const rows=cs.map(c=>`<div class="set-item cat-item crow" data-id="${c.id}">${dh}${emo(c)}
+    const cs=catRoots(b.id);
+    // v50: each main category can open its sub-categories (open state kept with the groups, key 'p:<id>');
+    // a sub-category has no jar menu: it always uses its main category's jar
+    const subRow=s=>`<div class="set-item cat-item crow sc" data-id="${s.id}">${dh}${emo(Object.assign({},s,{emoji:catEmoji(s)}))}
+      <input type="text" value="${esc(s.name)}" data-edit="cname" data-id="${s.id}" aria-label="子分類名稱">
+      <span class="sc-note">沿用主分類的罐子</span>
+      <button class="icon-btn" data-action="delc" data-id="${s.id}" aria-label="刪除子分類">✕</button></div>`;
+    const rows=cs.map(c=>{const subs=catSubs(c.id),k='p:'+c.id,on=open.has(k);
+      return `<div class="set-item cat-item crow" data-id="${c.id}">${dh}${emo(c)}
       <input type="text" value="${esc(c.name)}" data-edit="cname" data-id="${c.id}" aria-label="分類名稱">
       <select data-edit="cbucket" data-id="${c.id}" aria-label="扣款罐子">${bopts(c.bucketId)}</select>
-      <button class="icon-btn" data-action="delc" data-id="${c.id}" aria-label="刪除分類">✕</button></div>`).join('');
+      <button class="icon-btn" data-action="delc" data-id="${c.id}" aria-label="刪除分類">✕</button>
+      <button class="csub-t" data-action="catgrp" data-k="${esc(k)}" aria-expanded="${on}" aria-controls="cg-${esc(k)}"><span class="chev" aria-hidden="true">›</span>${subs.length?`子分類・${subs.length} 個`:'新增子分類'}</button>
+      <div class="csub" id="cg-${esc(k)}" ${on?'':'hidden'}><div class="cgrp-list" data-grp="${esc(k)}">${subs.map(subRow).join('')}</div>
+        <button class="ghost cgrp-add" data-action="addsc" data-id="${c.id}">新增子分類</button></div></div>`}).join('');
     return group(b.id,b.name,b.color,false,rows,cs.length,'',`<button class="ghost cgrp-add" data-action="addc" data-b="${b.id}">新增分類</button>`);
   }).join('');
   return {html,n};
+}
+
+// v50: deleting a main category that has sub-categories: delete them too, or keep them as main categories (same jar)
+function openCatDelete(id){
+  const c=catById(id);if(!c)return;const subs=catSubs(id);
+  openSheet(`<h2 style="margin:0 0 6px">刪除「${esc(c.name)}」</h2>
+    <p class="note" style="margin:0 0 14px">這個分類底下有 ${subs.length} 個子分類：${subs.map(s=>esc(s.name)).join('、')}。已經記下的紀錄會保留。</p>
+    <button class="ghost danger" style="width:100%" data-action="delcx" data-id="${esc(id)}" data-m="all">一起刪除子分類</button>
+    <button class="ghost" style="width:100%;margin-top:10px" data-action="delcx" data-id="${esc(id)}" data-m="promote">將子分類改為獨立的主分類（沿用「${esc(nameOf(c.bucketId))}」）</button>
+    <button class="ghost" style="width:100%;margin-top:10px" data-action="close">取消</button>`);
 }
 
 /* v46: currencies that can be chosen for an expense (the ledger's list, synced); TWD is always there */

@@ -29,6 +29,7 @@ const CORE=[
   './js/notify.js',
   './js/init.js',
   './js/calc.js',
+  './js/categories.js',
   './js/currency.js',
   './js/recurring.js',
   './js/views/home.js',

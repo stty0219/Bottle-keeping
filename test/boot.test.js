@@ -339,3 +339,107 @@ test('隱藏收入金額（v49）：切換、重新啟動後維持、日曆與�
     w.close();
   }
 });
+
+// v50 支出分類的子分類：記帳時展開子分類、「全部」面板、紀錄列表、圓餅圖展開與返回、搜尋子分類名稱、設定頁新增與刪除、月結算
+test('支出分類的子分類（v50）：記帳、圓餅圖展開、搜尋、設定頁、月結算', async () => {
+  const seed = sampleLedger();
+  seed.categories = [
+    { id: 'food', emoji: '🍱', name: '餐飲', bucketId: 'day' },
+    { id: 'lunch', emoji: '', name: '午餐', bucketId: 'day', parentId: 'food' },
+    { id: 'dinner', emoji: '🍜', name: '晚餐', bucketId: 'day', parentId: 'food' },
+    { id: 'bus', emoji: '🚌', name: '交通', bucketId: 'day' },
+  ];
+  const ex = (id, date, amount, catId) => ({ id, ts: 0, type: 'expense', catId, bucketId: 'day', amount, date, note: '' });
+  seed.txns.push(ex('e1', '2026-10-10', 120, 'lunch'), ex('e2', '2026-10-11', 50, 'food'),
+    ex('e3', '2026-11-06', 100, 'lunch'), ex('e4', '2026-11-07', 200, 'dinner'), ex('e5', '2026-11-08', 30, 'food'), ex('e6', '2026-11-09', 40, 'bus'));
+  const { window: w, problems } = await boot(seed);
+  const doc = w.document, $ = s => doc.querySelector(s);
+  const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+  try {
+    // 記帳：常用列顯示「餐飲・午餐」；點餐飲展開子分類，點午餐記在午餐；再點一次午餐回到餐飲
+    w.eval("openAdd('expense')");
+    assert.ok([...doc.querySelectorAll('.catchip[data-action="cat"]')].some(b => b.textContent.includes('餐飲・午餐')));
+    assert.equal($('#subrow').hidden, true, '還沒選分類時不展開');
+    $('.catchip[data-action="cat"][data-id="food"]').click();
+    assert.equal($('#subrow').hidden, false);
+    assert.deepEqual([...doc.querySelectorAll('#subrow [data-action="subcat"]')].map(b => b.dataset.id), ['lunch', 'dinner']);
+    $('#subrow [data-id="dinner"]').click();
+    assert.equal(w.eval('draft.catId'), 'dinner');
+    assert.equal($('#subrow [data-id="dinner"]').getAttribute('aria-pressed'), 'true');
+    $('#subrow [data-id="dinner"]').click();
+    assert.equal(w.eval('draft.catId'), 'food', '再點一次回到主分類');
+    $('#subrow [data-id="lunch"]').click();
+    assert.match($('#hint').textContent, /從「日常」扣除/, '子分類沿用主分類的罐子');
+    w.eval("draft.expr='90';syncAmount()");
+    await new Promise(r => setTimeout(r, 0));
+    doc.getElementById('kpGo').click();
+    const saved = JSON.parse(w.eval('JSON.stringify(S.txns[S.txns.length-1])'));
+    assert.equal(saved.catId, 'lunch');
+    assert.equal(saved.bucketId, 'day');
+
+    // 「全部」面板：餐飲和它的子分類一組
+    w.eval("openAdd('expense')");
+    $('[data-action="catall"]').click();
+    const fam = $('#sheetBody .catfam');
+    assert.ok(fam);
+    assert.deepEqual([...fam.querySelectorAll('[data-action="catpick"]')].map(b => b.dataset.id), ['food', 'lunch', 'dinner']);
+    w.eval('closeSheet()');
+
+    // 紀錄列表：標題是子分類，副標題標示主分類；emoji 沿用主分類
+    clickTab(w, 'list');
+    $('.chip[data-b="day"]').click();
+    const row = [...doc.querySelectorAll('#view .tx[data-action="tx"]')].find(b => b.dataset.id === 'e3');
+    assert.equal(row.querySelector('.t1').textContent, '午餐');
+    assert.match(row.querySelector('.t2').textContent, /日常・餐飲/);
+    assert.equal(row.querySelector('.ic').textContent, '🍱');
+
+    // 圓餅圖：依主分類（餐飲 = 100 + 90 + 200 + 30 = 420）；點餐飲展開子分類（含未細分），可以返回
+    const legend = () => [...doc.querySelectorAll('#view .legend .lg')].map(b => b.querySelector('.nm').textContent.trim() + ' ' + b.querySelector('.vl').firstChild.textContent);
+    assert.ok(legend().includes('🍱 餐飲› $420'), legend().join('|'));
+    $('#view .lg[data-key="food"]').click();
+    assert.equal(w.eval('listCatRoot'), 'food');
+    assert.deepEqual(legend().sort(), ['🍜 晚餐 $200', '🍱 午餐 $190', '未細分 $30'].sort());
+    assert.equal(doc.querySelectorAll('#view .txs .tx').length, 4, '列表只顯示餐飲的紀錄');
+    $('#view .lg[data-key="food"]').click(); // 未細分
+    assert.equal(doc.querySelectorAll('#view .txs .tx').length, 1);
+    assert.match($('#view .catfilter').textContent, /餐飲・未細分/);
+    $('#view .pieback').click();
+    assert.equal(w.eval('listCatRoot'), null);
+    assert.equal(w.eval('listCat'), null);
+
+    // 搜尋：子分類的名稱也找得到（沒有備註的紀錄）
+    const q = doc.getElementById('lq');
+    q.value = '晚餐'; fire(q, 'input');
+    assert.deepEqual([...doc.querySelectorAll('#view .tx[data-action="tx"]')].map(b => b.dataset.id), ['e4']);
+    $('[data-action="qclear"]').click();
+
+    // 設定頁：交通新增子分類；刪除餐飲時詢問，選「改為獨立的主分類」
+    clickTab(w, 'settings');
+    assert.equal($('#view .crow.sc [data-edit="cbucket"]'), null, '子分類沒有扣款罐子選單');
+    assert.match($('#view .crow.sc .sc-note').textContent, /沿用主分類的罐子/);
+    $('#view [data-action="addsc"][data-id="bus"]').click();
+    assert.equal(w.eval("catSubs('bus').length"), 1);
+    assert.equal($('[data-k="p:bus"]').getAttribute('aria-expanded'), 'true', '新增後展開');
+    $('#view [data-action="delc"][data-id="food"]').click();
+    assert.ok($('#sheetBody [data-action="delcx"][data-m="all"]'));
+    $('#sheetBody [data-action="delcx"][data-m="promote"]').click();
+    assert.equal(w.eval("catById('food')"), undefined);
+    assert.equal(w.eval("catById('lunch').parentId"), undefined);
+    assert.equal(w.eval("catById('lunch').emoji"), '🍱');
+
+    // 月結算：依主分類排行，展開後先列子分類的金額
+    w.eval("catById('lunch').parentId='food';S.categories.unshift({id:'food',emoji:'🍱',name:'餐飲',bucketId:'day'})");
+    w.eval("openSummary('2026-10')");
+    $('#summary [data-action="catx"][data-k="food"]').click();
+    const subs = [...doc.querySelectorAll('#summary .csubs .csr')].map(r => r.textContent.replace(/\s+/g, ''));
+    assert.equal(subs.length, 2);
+    assert.match(subs[0], /^午餐\$120/);
+    assert.match(subs[1], /^未細分\$50/);
+    w.eval('closeSummary()');
+
+    assert.deepEqual(problems, [], '不應有錯誤');
+    assert.deepEqual(errlog(w), [], 'App 的錯誤紀錄應為空');
+  } finally {
+    w.close();
+  }
+});
