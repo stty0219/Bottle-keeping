@@ -21,7 +21,8 @@ document.addEventListener('click',e=>{
     case 'catall':draft.view='cats';sheetRender();document.getElementById('sheet').scrollTop=0;break;
     case 'catback':draft.view=null;sheetRender();break;
     case 'catpick':draft.catId=id;draft.view=null;sheetRender();break;
-    case 'cat':draft.catId=id;document.querySelectorAll('.catchip[data-action=cat]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.id===id));updateHint();break;
+    case 'cat':draft.catId=id;refreshCatUI();break;
+    case 'subcat':{const c=catById(id),p=catParent(c);draft.catId=draft.catId===id&&p?p.id:id;refreshCatUI();break} // v50: tap the chosen sub-category again to go back to its main category
     case 'save':saveDraft();break;
     case 'tx':openTx(id);break;
     case 'stx':openShared(el.dataset.jid,id);break;
@@ -79,6 +80,7 @@ document.addEventListener('click',e=>{
     case 'qall':listAllMonths=!listAllMonths;el.setAttribute('aria-pressed',listAllMonths);refreshResults();break;
     case 'emopick':openEmoji(id,el.dataset.jid);break;
     case 'emoset':applyEmoji(el.dataset.e);break;
+    case 'emoinherit':inheritEmoji();break;
     case 'emocustom':{const v=lastEmoji(document.getElementById('emocustom').value);if(!v){toast('請輸入一個 emoji');break}applyEmoji(v);break}
     case 'undo':{const f=undoFn;undoFn=null;document.getElementById('toast').classList.remove('show','act');if(f)f();break}
     case 'delstx':delShared(el.dataset.jid,id,true);break;
@@ -106,7 +108,10 @@ document.addEventListener('click',e=>{
     case 'recgo':closeSheet();tab=el.dataset.t==='list'?'list':'home';if(tab==='list'){listBucket='all';listMonth=curMonth();listCat=null;resetPie()}render();window.scrollTo(0,0);break;
     case 'mshift':listMonth=shiftMonth(listMonth,+el.dataset.d);listCat=null;resetPie();render();break;
     case 'tolist':listBucket='all';tab='list';render();window.scrollTo(0,0);break;
-    case 'pie':{const k=el.dataset.key;if(listBucket==='all'){listBucket=k;listCat=null;resetPie()}else listCat=listCat===k?null:k;render();break}
+    case 'pie':{const k=el.dataset.key;if(listBucket==='all'){listBucket=k;listCat=null;resetPie()}
+      else if(!listCatRoot&&!isSJ(listBucket)&&catSubs(k).length){resetPie();listCatRoot=k;listCat=null} // v50: open a main category into its sub-categories
+      else listCat=listCat===k?null:k;render();break}
+    case 'pieback':resetPie();listCat=null;render();break;
     case 'jump':listBucket=el.dataset.bucket;listCat=null;resetPie();tab='list';render();window.scrollTo(0,0);break;
     case 'lb':listBucket=el.dataset.b;listCat=null;resetPie();render();break;
     // v48 明細的日曆：選日曆時清除搜尋（搜尋中一律顯示列表）
@@ -127,7 +132,13 @@ document.addEventListener('click',e=>{
       for(const p of [excessBucket(),sweepBucket()])if(p&&!isSave(p)){p.kind='save';p.carry=true} // no savings jar left: the fallback becomes one
       persist();render();break}
     case 'addc':S.categories.push({id:uid(),emoji:'🏷️',name:'新分類',bucketId:bucketById(el.dataset.b)?el.dataset.b:S.buckets[0].id});persist();render();break;
-    case 'delc':S.categories=S.categories.filter(c=>c.id!==id);persist();render();break;
+    case 'delc':{const c=catById(id);if(!c)break; // v50: a main category with sub-categories asks what happens to them
+      if(catSubs(id).length){openCatDelete(id);break}
+      deleteCat(id);persist();render();break}
+    case 'delcx':deleteCat(id,el.dataset.m);closeSheet();persist();render();toast(el.dataset.m==='promote'?'已刪除，子分類改為獨立的主分類':'已刪除分類與子分類');break;
+    case 'addsc':{const c=addSubCat(id);if(!c)break; // v50: open the main category's sub-categories and focus the new one
+      const k='p:'+id,o=new Set(catOpenKeys());if(!o.has(k)){o.add(k);try{localStorage.setItem(CAT_OPEN_KEY,JSON.stringify([...o]))}catch(_){}}
+      persist();render();const n=document.querySelector(`[data-edit=cname][data-id="${c.id}"]`);if(n){n.focus();n.select()}break}
     case 'export':exportData();break;
     case 'csv':exportCSV();break;
     case 'import':document.getElementById('importFile').click();break;
@@ -202,8 +213,8 @@ document.addEventListener('change',e=>{
   }
   if(t.dataset.edit==='cbucket'){ // moves to the end of its new jar's group
     const c=catById(t.dataset.id),b=bucketById(t.value);if(!c||!b)return;
-    c.bucketId=b.id;S.categories=S.categories.filter(x=>x!==c).concat([c]);
-    persist();render();toast(`「${c.name}」已移到「${b.name}」`);return}
+    if(!setCatBucket(c.id,b.id))return; // v50: its sub-categories move with it
+    persist();render();toast(`「${c.name}」${catSubs(c.id).length?'和它的子分類':''}已移到「${b.name}」`);return}
   if(t.dataset.edit==='gr'){
     const r=gradeRules(),k=t.dataset.k;let v=Math.max(0,parseInt(t.value)||0);
     if(k==='bMaxOver')r.bMaxOver=Math.min(20,v);

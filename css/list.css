@@ -83,3 +83,7 @@ li.swipe .tx{position:relative;z-index:1;background:var(--bg);transition:transfo
 .eyebtn{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:-12px 0 -12px 2px;padding:0;border:0;border-radius:10px;background:none;color:var(--muted)}
 .eyebtn svg{width:19px;height:19px}
 .mask{font-style:normal;font-size:.75em;letter-spacing:.5px}
+/* v50 圓餅圖展開子分類：返回主分類的按鈕、可以展開的分類標示 */
+.pieback{display:flex;align-items:baseline;gap:6px;margin:14px 0 -8px;background:none;border:0;padding:6px 0;font-size:15px;font-weight:600;color:var(--ink)}
+.pieback small{font-size:12px;font-weight:400;color:var(--muted)}
+.lg-sub{margin-left:4px;color:var(--muted)}

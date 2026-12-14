@@ -176,8 +176,10 @@ function pressKey(k){
 }
 // category strip: most used first, plus whatever is selected, then 「全部」
 function catOptions(){
-  const list=S.categories.filter(c=>!isSJ(c.bucketId)||Cloud.jars[sjId(c.bucketId)]).map(c=>({key:c.id,emoji:c.emoji,name:c.name,color:colorOf(c.bucketId),group:isSJ(c.bucketId)?c.bucketId:c.bucketId}));
-  for(const j of jarsList())for(const c of (j.categories||[]))list.push({key:'jc:'+j.id+':'+c.id,emoji:c.emoji,name:c.name,color:j.color,group:SJ+j.id});
+  // v50: a sub-category carries its main category (parent) and shows as 「餐飲・午餐」 in the strip; its jar is always the parent's
+  const list=S.categories.filter(c=>!isSJ(c.bucketId)||Cloud.jars[sjId(c.bucketId)]).map(c=>{const p=catParent(c),bid=catBucketId(c);
+    return {key:c.id,emoji:catEmoji(c),name:c.name,full:catFullName(c),parent:p?p.id:null,color:colorOf(bid),group:bid}});
+  for(const j of jarsList())for(const c of (j.categories||[]))list.push({key:'jc:'+j.id+':'+c.id,emoji:c.emoji,name:c.name,full:c.name,parent:null,color:j.color,group:SJ+j.id});
   const lock=lockedJar();
   if(draft&&(draft.ruleEdit||draft.recFix||draft.recOn))return list.filter(c=>!isSJ(c.group)); // v47: recurring entries use personal jars only
   return lock?list.filter(c=>c.group===SJ+lock):list;
@@ -194,11 +196,38 @@ function topCats(n){
   if(sel&&!top.some(c=>c.key===sel.key)){top.pop();top.unshift(sel)}
   return top;
 }
+// v50: within a jar's group, a main category with sub-categories gets its own box: the main category, then its sub-categories
 function catPickerHtml(){
   const opts=catOptions(),groups=[];
   for(const id of shelfIds()){const cs=opts.filter(c=>c.group===id);if(cs.length)groups.push([nameOf(id),cs])} // overview order; within a group, the settings order
+  const btn=(c,sub)=>`<button class="cat${sub?' sub':''}" data-action="catpick" data-id="${esc(c.key)}" aria-pressed="${draft.catId===c.key}"><span class="e">${esc(c.emoji)}</span>${esc(c.name)}<span class="dot" style="background:${c.color};margin:2px 0 0"></span></button>`;
+  const body=cs=>{
+    let out='',plain=[];
+    const flush=()=>{if(plain.length)out+=`<div class="cats">${plain.map(c=>btn(c)).join('')}</div>`;plain=[]};
+    for(const c of cs){
+      if(c.parent)continue;
+      const subs=cs.filter(x=>x.parent===c.key);
+      if(!subs.length){plain.push(c);continue}
+      flush();out+=`<div class="catfam"><div class="cats">${btn(c)}${subs.map(x=>btn(x,true)).join('')}</div></div>`;
+    }
+    flush();return out;
+  };
   return `<div class="pkhead"><button data-action="catback" aria-label="返回">‹ 返回</button><b>選擇分類</b></div>
-    ${groups.map(([n,cs])=>`<div class="catgroup">${esc(n)}</div><div class="cats">${cs.map(c=>`<button class="cat" data-action="catpick" data-id="${esc(c.key)}" aria-pressed="${draft.catId===c.key}"><span class="e">${esc(c.emoji)}</span>${esc(c.name)}<span class="dot" style="background:${c.color};margin:2px 0 0"></span></button>`).join('')}</div>`).join('')}`;
+    ${groups.map(([n,cs])=>`<div class="catgroup">${esc(n)}</div>${body(cs)}`).join('')}`;
+}
+// v50: under the strip, the selected main category's sub-categories (or the selected sub-category's siblings)
+function subRowHtml(){
+  const k=draft&&draft.catId,c=k&&catById(k);if(!c)return '';
+  const root=catParent(c)||c,subs=catOptions().filter(x=>x.parent===root.id);if(!subs.length)return '';
+  return `<span class="subrow-h">${esc(root.name)}・</span>${subs.map(x=>`<button class="catchip sub" data-action="subcat" data-id="${esc(x.key)}" aria-pressed="${k===x.key}"><span class="e">${esc(x.emoji)}</span>${esc(x.name)}</button>`).join('')}`;
+}
+// the strip chip shown as selected: the category itself, or its main category when the sub-category isn't in the strip
+function chipPressed(key,keys){const k=draft.catId;if(!k)return false;if(key===k)return true;return !keys.includes(k)&&key===catRootId(k)}
+function refreshCatUI(){
+  const chips=[...document.querySelectorAll('.catchip[data-action=cat]')],keys=chips.map(c=>c.dataset.id);
+  chips.forEach(c=>c.setAttribute('aria-pressed',chipPressed(c.dataset.id,keys)));
+  const r=document.getElementById('subrow');if(r){const h=subRowHtml();r.innerHTML=h;r.hidden=!h}
+  updateHint();
 }
 function sheetRender(){
   const b=document.getElementById('sheetBody');if(!b||!draft)return;
@@ -213,7 +242,7 @@ function resolveCat(key){
     return c?{key,emoji:c.emoji,name:c.name,shared:true,jid}:null}
   const c=catById(key);if(!c)return null;
   if(isSJ(c.bucketId))return Cloud.jars[sjId(c.bucketId)]?{key,emoji:c.emoji,name:c.name,shared:true,jid:sjId(c.bucketId)}:null;
-  return {key,emoji:c.emoji,name:c.name,shared:false,bucketId:c.bucketId};
+  return {key,emoji:catEmoji(c),name:c.name,full:catFullName(c),shared:false,bucketId:catBucketId(c)};
 }
 function addHtml(){
   const d=draft;const editing=d.editId||d.editShared;
@@ -226,8 +255,10 @@ function addHtml(){
   const catBtn=(key,emoji,name,color)=>`<button class="cat" data-action="cat" data-id="${esc(key)}" aria-pressed="${d.catId===key}"><span class="e">${esc(emoji)}</span>${esc(name)}<span class="dot" style="background:${color};margin:2px 0 0"></span></button>`;
   let body='';
   if(d.type==='expense'){
-    body=`<div class="catstrip">${topCats(6).map(c=>`<button class="catchip" data-action="cat" data-id="${esc(c.key)}" aria-pressed="${d.catId===c.key}"><span class="e">${esc(c.emoji)}</span>${esc(c.name)}<span class="dot" style="background:${c.color};margin:0"></span></button>`).join('')}
-      <button class="catchip all" data-action="catall">全部 ›</button></div>`;
+    const top=topCats(6),keys=top.map(c=>c.key),sub=subRowHtml();
+    body=`<div class="catstrip">${top.map(c=>`<button class="catchip" data-action="cat" data-id="${esc(c.key)}" aria-pressed="${chipPressed(c.key,keys)}"><span class="e">${esc(c.emoji)}</span>${esc(c.full)}<span class="dot" style="background:${c.color};margin:0"></span></button>`).join('')}
+      <button class="catchip all" data-action="catall">全部 ›</button></div>
+      <div class="subrow" id="subrow" ${sub?'':'hidden'}>${sub}</div>`;
   }else if(d.type==='income'){
     body=`<div class="row2"><label class="f">分配方式<select id="mode"><option value="pct" ${d.mode==='pct'?'selected':''}>依每月計畫分配</option><option value="one" ${d.mode==='one'?'selected':''}>全部放入一罐</option></select></label>
     <label class="f ${d.mode==='one'?'':'hidden'}" id="tgtWrap">放入<select id="tgt">${opts(d.target)}</select></label></div>`;

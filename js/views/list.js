@@ -112,7 +112,8 @@ function sharedRow(t,noSwipe,inAll){
 function sortTx(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.ts||0)-(a.ts||0)}
 function txRow(t,mask){
   let ic='💵',t1='',t2='',amt='',cls='';
-  if(t.type==='expense'){const c=catById(t.catId);const b=bucketById(t.bucketId);ic=c?c.emoji:'🧾';t1=c?c.name:'已刪除分類';t2=`<span class="dot" style="background:${b?b.color:'#999'}"></span>${esc(b?b.name:'—')}${t.note?'｜'+esc(t.note):''}`;amt=isFx(t)?fxAmtHtml(t,'−'):'−'+money(t.amount);if(isFx(t))cls='fx'}
+  if(t.type==='expense'){const c=catById(t.catId),p=catParent(c);const b=bucketById(t.bucketId);ic=c?catEmoji(c):'🧾';t1=c?c.name:'已刪除分類'; // v50: a sub-category names its main category in the second line
+    t2=`<span class="dot" style="background:${b?b.color:'#999'}"></span>${esc(b?b.name:'—')}${p?'・'+esc(p.name):''}${t.note?'｜'+esc(t.note):''}`;amt=isFx(t)?fxAmtHtml(t,'−'):'−'+money(t.amount);if(isFx(t))cls='fx'}
   else if(t.type==='income'){t1=t.note||'收入';t2=(t.mode==='one'?'全部放入・':'依計畫・')+Object.entries(incAlloc(t)).filter(([,v])=>v).map(([k,v])=>`${esc(nameOf(k))} ${incAmt(v,'',mask)}`).join('、');amt=incAmt(t.amount,'+',mask);cls='in'}
   else{ic='🔁';t1=`${nameOf(t.from)} → ${nameOf(t.to)}`;t2=t.note?esc(t.note):'罐子間轉移';amt=money(t.amount)}
   return `<li class="swipe">${delAct('p:'+t.id)}<button class="tx" data-action="tx" data-id="${t.id}"><span class="ic">${ic}</span><span class="mid"><div class="t1">${esc(t1)}${t.recurringId?'<span class="rtag">固定</span>':''}</div><div class="t2">${t2}</div></span><span class="amt num ${cls}">${amt}</span></button></li>`;
@@ -133,10 +134,19 @@ function pieData(){
       for(const t of (Cloud.jarTxns[sjId(listBucket)]||[]))if(t.kind==='expense'&&t.date.slice(0,7)===m){
         const k=t.catKey||t.catName||'?';(g[k]=g[k]||{key:k,name:t.catName||'支出',emoji:t.emoji||'🧾',value:0,count:0});g[k].value+=t.amount;g[k].count++}
     }else{
-      for(const t of S.txns)if(t.type==='expense'&&t.bucketId===listBucket&&t.date.slice(0,7)===m){
-        const c=catById(t.catId),k=t.catId||'?';(g[k]=g[k]||{key:k,name:c?c.name:'已刪除分類',emoji:c?c.emoji:'🧾',value:0,count:0});g[k].value+=t.amount;g[k].count++}
-      for(const p of ((stats(null,m)[listBucket]||{}).jarParts||[]))if(p.amount)
-        g[p.id]={key:p.id,name:jarName(sjId(p.id)),emoji:'🫙',value:p.amount,count:(p.contrib?1:0)+(p.cover?1:0)};
+      // v50: by main category (sub-categories add up into it); listCatRoot = one main category opened into its sub-categories,
+      // where 「未細分」 (records with just the main category) uses the main category's own id as its key
+      const own=S.txns.filter(t=>t.type==='expense'&&t.bucketId===listBucket&&t.date.slice(0,7)===m),roll=catRollup(own);
+      if(listCatRoot){
+        const r=roll[listCatRoot];
+        if(r)for(const sk in r.subs){const c=sk===CAT_UNSPLIT?null:catById(sk),s=r.subs[sk];
+          g[sk]={key:sk===CAT_UNSPLIT?listCatRoot:sk,name:sk===CAT_UNSPLIT?'未細分':c?c.name:'已刪除分類',emoji:sk===CAT_UNSPLIT?'':c?catEmoji(c):'🧾',value:s.value,count:s.count}}
+      }else{
+        for(const k in roll){const c=catById(k),r=roll[k];
+          g[k]={key:k,name:c?c.name:'已刪除分類',emoji:c?catEmoji(c):'🧾',value:r.value,count:r.count,subs:catSubs(k).length>0}}
+        for(const p of ((stats(null,m)[listBucket]||{}).jarParts||[]))if(p.amount)
+          g[p.id]={key:p.id,name:jarName(sjId(p.id)),emoji:'🫙',value:p.amount,count:(p.contrib?1:0)+(p.cover?1:0)};
+      }
     }
     if(isSJ(listBucket))note='共用罐的支出僅供參考，不計入你的支出';
     slices=Object.values(g);
@@ -149,7 +159,7 @@ function pieData(){
 let pieAngle=0,pieSpin=null,pieRAF=0;
 function setPieAngle(a){pieAngle=((a%360)+360)%360;const g=document.getElementById('pieRing');if(g)g.setAttribute('transform',`rotate(${pieAngle} 60 60)`)}
 function stopPieSpin(){if(pieRAF)cancelAnimationFrame(pieRAF);pieRAF=0}
-function resetPie(){stopPieSpin();pieAngle=0}
+function resetPie(){stopPieSpin();pieAngle=0;listCatRoot=null} // v50: also leaves a main category's sub-categories
 (function(){
   const ang=(e,r)=>Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI;
   document.addEventListener('pointerdown',e=>{
@@ -185,7 +195,10 @@ function resetPie(){stopPieSpin();pieAngle=0}
 })();
 function pieHtml(){
   const {kind,slices,note,total}=pieData();
-  if(!total)return `<div class="empty" style="padding:18px 0 4px">這個月沒有支出${note?`<div class="pienote">${note}</div>`:''}</div>`;
+  // v50: inside one main category's sub-categories: a way back to the main categories
+  const rc=listCatRoot&&catById(listCatRoot);
+  const back=listCatRoot?`<button class="pieback" data-action="pieback">‹ ${esc(rc?rc.name:'返回')}<small>的子分類・回到全部分類</small></button>`:'';
+  if(!total)return `${back}<div class="empty" style="padding:18px 0 4px">這個月沒有支出${note?`<div class="pienote">${note}</div>`:''}</div>`;
   const R=46,C=2*Math.PI*R;let acc=0;
   const segs=slices.map(s=>{const len=s.value/total*C,gap=slices.length>1?Math.min(1.2,len/3):0;
     const el=`<circle class="seg ${listCat&&listCat!==s.key?'dim':''}" cx="60" cy="60" r="${R}" fill="none" stroke="${s.color}" stroke-width="18"
@@ -193,17 +206,25 @@ function pieHtml(){
     acc+=len;return el}).join('');
   const legend=slices.map(s=>{const pct=Math.round(s.value/total*100);
     return `<button class="lg" ${s.other?'disabled':`data-action="pie" data-key="${esc(s.key)}"`} aria-pressed="${!!listCat&&listCat===s.key}">
-      <span class="sw" style="background:${s.color}"></span><span class="nm">${s.emoji?esc(s.emoji)+' ':''}${esc(s.name)}</span>
+      <span class="sw" style="background:${s.color}"></span><span class="nm">${s.emoji?esc(s.emoji)+' ':''}${esc(s.name)}${s.subs?'<span class="lg-sub">›</span>':''}</span>
       <span class="vl num">${money(s.value)}<small>${pct}%${s.count?`・${s.count} 筆`:''}</small></span></button>`}).join('');
-  return `<div class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="支出比例圖" id="pieSvg"><g id="pieRing" transform="rotate(${pieAngle} 60 60)"><g transform="rotate(-90 60 60)">${segs}</g></g>
-    <text x="60" y="56" text-anchor="middle" font-size="9" fill="var(--muted)">${kind==='jar'?'總支出':'支出'}</text>
+  const center=kind==='jar'?'總支出':rc?rc.name:'支出';
+  return `${back}<div class="pie"><svg viewBox="0 0 120 120" role="img" aria-label="支出比例圖" id="pieSvg"><g id="pieRing" transform="rotate(${pieAngle} 60 60)"><g transform="rotate(-90 60 60)">${segs}</g></g>
+    <text x="60" y="56" text-anchor="middle" font-size="9" fill="var(--muted)">${esc(center.length>8?center.slice(0,7)+'…':center)}</text>
     <text x="60" y="71" text-anchor="middle" font-size="${money(total).length>8?10:13}" font-weight="600" fill="var(--ink)" font-family="Sora, sans-serif">${money(total)}</text></svg>
     <div class="legend">${legend}</div></div>${note?`<p class="pienote">${note}</p>`:''}
-    ${kind==='jar'?'<p class="pienote">點罐子可以看它的分類比例</p>':''}`;
+    ${kind==='jar'?'<p class="pienote">點罐子可以看它的分類比例</p>':''}${slices.some(s=>s.subs)?'<p class="pienote">點有 › 的分類可以看子分類的比例</p>':''}`;
 }
 const searchTerms=()=>listQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
 const searching=()=>searchTerms().length>0;
-function noteMatch(t,terms){const n=(t.note||'').toLowerCase();return terms.every(k=>n.includes(k))}
+// v50: the search matches the note and the category's name (a sub-category also matches its main category's name)
+function searchText(t){
+  const parts=[t.note||''];
+  if(t.type==='expense'){const c=catById(t.catId),p=catParent(c);if(c)parts.push(c.name);if(p)parts.push(p.name)}
+  else if(t.jid&&t.kind==='expense'&&t.catName)parts.push(t.catName);
+  return parts.join('\n').toLowerCase();
+}
+function noteMatch(t,terms){const n=searchText(t);return terms.every(k=>n.includes(k))}
 function listView(){
   const chips=[`<button class="chip" data-action="lb" data-b="all" aria-pressed="${listBucket==='all'}">全部</button>`]
     .concat(shelfIds().map(id=>{if(isSJ(id)){const j=Cloud.jars[sjId(id)];return `<button class="chip" data-action="lb" data-b="${id}" aria-pressed="${listBucket===id}"><span class="dot" style="background:${j.color}"></span>${esc(j.name)}<span class="pill">共用</span></button>`}
@@ -215,7 +236,7 @@ function listView(){
     <div class="filters">${chips}</div>
     <div class="search"><div class="sbox ${listQuery?'':'empty'}" id="sbox">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="text" id="lq" value="${esc(listQuery)}" placeholder="搜尋備註" autocomplete="off" enterkeyhint="search" aria-label="搜尋備註">
+        <input type="text" id="lq" value="${esc(listQuery)}" placeholder="搜尋備註或分類" autocomplete="off" enterkeyhint="search" aria-label="搜尋備註或分類">
         <button class="clr" data-action="qclear" aria-label="清除搜尋">✕</button></div>
       <button class="chip allm" data-action="qall" aria-pressed="${listAllMonths}">所有月份</button></div></div>
     <div id="listResults">${listResultsHtml()}</div>`;
@@ -224,12 +245,19 @@ function listResultsHtml(){
   const terms=searchTerms(),q=terms.length>0,all=q&&listAllMonths;
   let items=monthItems(all?null:listMonth,listBucket);
   const cal=calOn(); // v48 日曆：取代圓餅圖與紀錄列表（搜尋時一律是列表）
+  if(listBucket==='all'||isSJ(listBucket)||cal)listCatRoot=null;
   if(listBucket==='all'||cal)listCat=null;
   const catOf=t=>t.jarSpend?SJ+t.jid:t.jid?(t.kind==='expense'?(t.catKey||t.catName||'?'):null):(t.type==='expense'?(t.catId||'?'):null);
-  let shown=listCat?items.filter(t=>catOf(t)===listCat):items;
+  // v50: the pie's main category takes in its sub-categories; inside listCatRoot, a slice is the exact category (the main one = 未細分)
+  const own=t=>!t.jid&&!t.jarSpend&&t.type==='expense';
+  const rootOf=t=>own(t)?catRootId(catOf(t)):catOf(t);
+  let shown=items;
+  if(listCatRoot)shown=shown.filter(t=>own(t)&&rootOf(t)===listCatRoot);
+  if(listCat)shown=shown.filter(t=>(listCatRoot?catOf(t):rootOf(t))===listCat);
   if(q)shown=shown.filter(t=>noteMatch(t,terms));
-  const sys=(!q&&!listCat)?sysItems(listMonth,listBucket):[];
-  const covs=(!q&&!listCat)?coverItems(listMonth,listBucket):[];
+  const filtered=!!(listCat||listCatRoot);
+  const sys=(!q&&!filtered)?sysItems(listMonth,listBucket):[];
+  const covs=(!q&&!filtered)?coverItems(listMonth,listBucket):[];
   const inAll=listBucket==='all';
   let html='',last='',sumOut=0,sumIn=0,shOut=0,shMine=0,sumCov=0;const toJar={};
   for(const t of items){
@@ -272,6 +300,12 @@ function listResultsHtml(){
   if(last)html+='</ul>';
   let catLabel='';
   if(listCat){const s=(pieData().slices.find(s=>s.key===listCat)||{});const c=resolveCat(listCat);catLabel=s.name||(c&&c.name)||'這個分類'}
+  // v50: inside a main category: 「只看：餐飲」 (✕ goes back to all categories) or 「只看：餐飲・午餐」 (✕ goes back to 餐飲)
+  const rc=listCatRoot&&catById(listCatRoot),rn=rc?rc.name:'這個分類';
+  const chip=listCatRoot
+    ?(listCat?`<button class="catfilter" data-action="pie" data-key="${esc(listCat)}">只看：${esc(rn)}・${esc(catLabel)}　✕</button>`
+      :`<button class="catfilter" data-action="pieback">只看：${esc(rn)}　✕</button>`)
+    :listCat?`<button class="catfilter" data-action="pie" data-key="${esc(listCat)}">只看：${esc(catLabel)}　✕</button>`:'';
   const eye=isSJ(listBucket)?'':hideIncBtn(); // v49：共用罐沒有個人收入，不顯示
   const totalLine=q
     ?`<div class="total"><span class="tl">${all?'所有月份':'這個月'}${eye}</span><span class="num" style="text-align:right">找到 <b>${shown.length}</b> 筆　支出 <b>${money(found)}</b>${foundShText?`・<span class="dsh">${foundShText}</span>`:''}</span></div>`
@@ -282,7 +316,7 @@ function listResultsHtml(){
   if(cal)return `${settleHtml(sys)}${coverHtml(covs)}${totalLine}${calendarHtml()}`;
   return `${settleHtml(sys)}${coverHtml(covs)}${totalLine}
     ${q?'':pieHtml()}
-    ${listCat?`<button class="catfilter" data-action="pie" data-key="${esc(listCat)}">只看：${esc(catLabel)}　✕</button>`:''}
+    ${chip}
     ${html||empty}`;
 }
 // mark search terms inside the rendered rows (text only, never inside tags)

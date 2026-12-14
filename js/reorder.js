@@ -29,8 +29,10 @@ function applyCatOrder(grp,ids){
     j.categories=ids.map(id=>by[id]).filter(Boolean).concat(cs.filter(c=>!ids.includes(c.id)));
     saveJarMeta(jid,['categories']);render();return;
   }
+  // v50: 'p:<id>' = the sub-categories of one main category; a jar's group reorders its main categories only
+  const inGrp=grp.startsWith('p:')?(c=>c.parentId===grp.slice(2)):(c=>c.bucketId===grp&&!isSubCat(c));
   const by={};S.categories.forEach(c=>by[c.id]=c);let k=0;
-  S.categories=S.categories.map(c=>c.bucketId===grp&&ids.includes(c.id)?by[ids[k++]]:c); // other groups keep their slots
+  S.categories=S.categories.map(c=>inGrp(c)&&ids.includes(c.id)?by[ids[k++]]:c); // other groups keep their slots
   persist();render();
 }
 

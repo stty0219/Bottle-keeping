@@ -50,13 +50,13 @@ function migrateRecurring(){
 const recById=id=>(S.recurring||[]).find(r=>r.id===id);
 // 設定用到的罐子或分類被刪除時不產生（設定頁標示「需要修改」）
 function recValid(r){
-  if(r.type==='expense'){const c=catById(r.catId);return !!(c&&!isSJ(c.bucketId)&&bucketById(c.bucketId))}
+  if(r.type==='expense'){const c=catById(r.catId);return !!(c&&!isSJ(catBucketId(c))&&bucketById(catBucketId(c)))} // v50: a sub-category uses its main category's jar
   if(r.type==='income')return r.mode!=='one'||!!bucketById(r.target);
   return !!(bucketById(r.from)&&bucketById(r.to)&&r.from!==r.to);
 }
 // 可以產生的設定；支出的罐子依分類目前所屬的罐子（和新記一筆時相同）
 function recRules(){
-  return (S.recurring||[]).filter(recValid).map(r=>r.type==='expense'?Object.assign({},r,{bucketId:catById(r.catId).bucketId}):r);
+  return (S.recurring||[]).filter(recValid).map(r=>r.type==='expense'?Object.assign({},r,{bucketId:catBucketId(catById(r.catId))}):r);
 }
 const recOpenPause=r=>(r.pauses||[]).find(p=>!p.to);
 const recEnded=r=>!!(r.endMonth&&r.endMonth<curMonth());
@@ -130,7 +130,7 @@ function recNew(){if(!S)return [];const s=recSeenAt();return S.txns.filter(t=>t.
 
 /* ---------- 顯示用 ---------- */
 function recTitle(r){
-  if(r.type==='expense'){const c=catById(r.catId);return {ic:c?c.emoji:'🧾',t:(c?c.name:'已刪除分類')+(r.note?'・'+r.note:'')}}
+  if(r.type==='expense'){const c=catById(r.catId);return {ic:c?catEmoji(c):'🧾',t:(c?catFullName(c):'已刪除分類')+(r.note?'・'+r.note:'')}}
   if(r.type==='income')return {ic:'💵',t:r.note||'收入'};
   return {ic:'🔁',t:`${nameOf(r.from)} → ${nameOf(r.to)}`+(r.note?'・'+r.note:'')};
 }

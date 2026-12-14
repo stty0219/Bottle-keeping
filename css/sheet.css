@@ -113,3 +113,15 @@ html.lock,html.lock body{overflow:hidden}
 .recbtns button{flex:1}
 .recnote{margin:12px 0 0}
 .recnote .rtag{margin:0 6px 0 0}
+/* v50 子分類：常用列下方展開的一排子分類、「全部」面板中主分類與子分類一組 */
+.subrow{display:flex;align-items:center;gap:6px;overflow-x:auto;margin-top:8px;padding:2px 0 2px 10px;border-left:2px solid var(--line);scrollbar-width:none}
+.subrow::-webkit-scrollbar{display:none}
+.subrow[hidden]{display:none}
+.subrow-h{flex:none;font-size:12px;color:var(--muted)}
+.catchip.sub{padding:6px 10px;font-size:13px}
+.catchip.sub .e{font-size:15px}
+.catfam{margin-top:14px;padding:8px;border:1px solid var(--line);border-radius:16px}
+.catfam .cats{margin-top:0}
+.cat.sub{font-size:12px;background:none;border-color:var(--line)}
+.cat.sub .e{font-size:18px}
+.cat.sub[aria-pressed="true"]{border-color:var(--ink);background:var(--bg)}

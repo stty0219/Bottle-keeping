@@ -20,6 +20,7 @@ const FILES = [
   'js/shared-jars.js',   // myUid()、jarsList()、jarName()、desiredMirrors()
   'js/setup.js',         // migrate()、migrateAlloc()
   'js/calc.js',          // 計算核心
+  'js/categories.js',    // 支出分類的子分類（v50）：catRollup()、addSubCat()、setCatBucket()、deleteCat()
   'js/currency.js',      // 外幣：換算、匯率的取得與保存（v46）
   'js/recurring.js',     // 固定收支（v47）：recurringDue()、recurringCheck()
   'js/views/home.js',    // saveView()、goalView()、checkGoals()

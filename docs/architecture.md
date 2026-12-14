@@ -74,7 +74,7 @@ flowchart TB
 | 層 | 主要檔案 |
 |---|---|
 | 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`calendar.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
-| 計算核心 | `calc.js`（評等在 `summary.js`）；外幣換算 `currency.js`（v46） |
+| 計算核心 | `calc.js`（評等在 `summary.js`）；外幣換算 `currency.js`（v46）；分類與子分類 `categories.js`（v50） |
 | 狀態與同步 | `state.js`、`cloud.js`、`shared-jars.js`、`account.js`、`report.js`；固定收支 `recurring.js`（v47） |
 | 平台 | `sw.js`、`config.js`、`changelog.js`、`notify.js`、`setup.js`、`init.js` |
 
@@ -119,16 +119,17 @@ docs/                  專案文件
 | `currency.js` | 外幣（v46）：匯率的取得與保存（`fxRefresh()`、`fxHist()`、`fxResolve()`）、換算與四捨五入（`fxConvert()`、`fxRateFromTwd()`、`fxAmount()`）、幣別名稱與符號、`migrateCurrencies()`。見下方[外幣與匯率](#外幣與匯率v46) |
 | `recurring.js` | 固定收支（v47）：產生邏輯 `recurringDue()`（純函式）、檢查與產生 `recurringCheck()`、待確認 `recPending()`、略過 `recSkip()`、鈴鐺的新紀錄 `recNew()`、設定頁的列表與總覽／明細的待確認區塊、`migrateRecurring()`。表單的設定欄位、新增與修改設定在 `entry.js`。見下方[固定收支](#固定收支v47) |
 | `calc.js` | 計算核心：罐子類型（`isSave()`、`carries()`）、計畫分配、共用罐撥款、結轉、月底結算、超支墊付、共用罐超支平分；`migrateCover()`、`migrateKind()`、`migrateJarPlan()`、`migrateJarOwner()` |
+| `categories.js` | 支出分類的子分類（v50）：主分類與子分類的判斷 `catParent()`、`isSubCat()`、`catRootId()`、`catSubs()`、`catRoots()`；沿用主分類的 emoji 與罐子 `catEmoji()`、`catBucketId()`；「餐飲・午餐」`catFullName()`；依主分類加總 `catRollup()`（含「未細分」`CAT_UNSPLIT`）；設定頁的修改 `addSubCat()`、`setCatBucket()`、`deleteCat()`（見 [calculation-rules.md](calculation-rules.md#13-支出分類的子分類v50)） |
 | `views/home.js` | `render()`、總覽頁、儲蓄目標（`goalView()`、`checkGoals()`，v44）；以及明細與總覽共用的紀錄清單 `monthItems()`、`jarSpendItems()`、`sharedExpenseItems()` |
-| `views/list.js` | 明細頁：紀錄列、月初結算、本月超支墊付、圓餅圖、搜尋 |
+| `views/list.js` | 明細頁：紀錄列、月初結算、本月超支墊付、圓餅圖（v50：點有子分類的主分類展開子分類 `listCatRoot`）、搜尋（v50：備註與分類名稱 `searchText()`） |
 | `calendar.js` | 明細的日曆（v48）：每日一般支出 `calDaySpend()`、四個等級 `calLevels()`、金額簡寫 `calShort()`、日曆顏色 `calColorOf()`（這四個是純函式，見 [calculation-rules.md](calculation-rules.md#12-明細的日曆v48)）；列表／日曆切換、日曆與選取日的紀錄 |
-| `views/settings.js` | 設定頁（分區展開狀態、支出分類分組） |
-| `summary.js` | 月結算畫面、評等、結算風格 `THEMES`、`migrateTheme()` |
+| `views/settings.js` | 設定頁（分區展開狀態、支出分類分組；v50：子分類的展開與刪除主分類時的詢問 `openCatDelete()`） |
+| `summary.js` | 月結算畫面、評等、結算風格 `THEMES`、`migrateTheme()`；v50：分類排行依主分類，展開後先列子分類 |
 | `dev.js` | 開發者選項（連點設定頁的版本號 7 次開啟）：評等條件、結算風格、更新紀錄、回報管理 |
 | `report.js` | 回報問題：監聽 `reports`、送出（圖片壓縮）、我的回報、回報管理、鈴鐺的新回報／新進度 |
 | `sheet.js` | 底部表單的開關、下拉收合、背景鎖定捲動、emoji 面板 |
 | `color.js` | 罐子顏色面板（推薦色、我的顏色）、依底色決定文字顏色、`migrateColors()` |
-| `entry.js` | 記一筆／編輯：計算機鍵盤、分類列與分類面板、存檔 |
+| `entry.js` | 記一筆／編輯：計算機鍵盤、分類列（v50：選有子分類的主分類時，下方展開一排子分類 `subRowHtml()`）與分類面板、存檔 |
 | `ui.js` | 提示訊息（含復原）、左滑刪除、刪除共用支出 `delShared()`（v45） |
 | `reorder.js` | 拖拉排序：總覽長按罐子、設定頁罐子與分類（組內）的 ≡ 把手 |
 | `main.js` | 事件分派（click／input／change），最後呼叫 `init()` 啟動 |
@@ -142,7 +143,7 @@ docs/                  專案文件
 ```
 firebase-config.js → Firebase SDK（app、auth、firestore compat）
 → js/config.js → changelog.js → state.js → cloud.js → shared-jars.js → account.js
-→ setup.js → notify.js → init.js → calc.js → currency.js → recurring.js → views/home.js → views/list.js → calendar.js
+→ setup.js → notify.js → init.js → calc.js → categories.js → currency.js → recurring.js → views/home.js → views/list.js → calendar.js
 → views/settings.js → summary.js → dev.js → report.js → sheet.js → color.js
 → entry.js → ui.js → reorder.js → main.js
 ```
@@ -197,7 +198,7 @@ flowchart TB
 | 欄位 | 說明 |
 |---|---|
 | `buckets[]` | 個人罐子 `{id, name, color, amt, kind, carry, coverBy, goal, goalReachedAt}`。`goal` 是儲蓄型的目標金額（v44，數字；未設定為 `null` 或沒有這個欄位）；改成花費型時保留但不使用。`goalReachedAt` 是第一次達成目標的時間（ms），用來避免重複提示，見 [calculation-rules.md](calculation-rules.md#儲蓄目標v44)。`amt` 是每月金額；`kind` 是類型：`'spend'` 花費型、`'save'` 儲蓄型（v43）；`carry` 表示會不會結轉：儲蓄型一律是 `true`，花費型的 `true` 表示「沒花完的錢留到下個月」，`false` 表示月底歸零（舊版裝置只看 `carry`，所以算出的金額一致）；`coverBy` 是超支時墊付的個人罐子 id（`null` 表示不墊付，不能是自己）。舊資料可能留有 `pct`（比例），已不使用 |
-| `categories[]` | 個人分類 `{id, emoji, name, bucketId}`。`bucketId` 只能是個人罐子；陣列順序就是設定頁與分類面板中各組內的順序 |
+| `categories[]` | 個人分類 `{id, emoji, name, bucketId, parentId?}`。`bucketId` 只能是個人罐子；陣列順序就是設定頁與分類面板中各組內的順序。v50：有 `parentId`（指向主分類）的是**子分類**，只有一層；子分類的 `bucketId` 一律和主分類相同（主分類改罐子時一起改，計算時也一律看主分類的罐子 `catBucketId()`），`emoji` 可以是空字串（沿用主分類的）。`parentId` 找不到主分類、或指向另一個子分類時，當作主分類。共用罐的共用分類沒有子分類 |
 | `txns[]` | 個人紀錄，見下方「紀錄」 |
 | `allocMode` | 固定為 `'amount'`（比例模式已在 v26 移除，舊資料由 `migrateAlloc()` 轉換） |
 | `excessTo` | 收入超過計畫的錢放入的罐子（只能是儲蓄型） |
@@ -226,7 +227,7 @@ flowchart TB
 |---|---|
 | `id` | 設定 id（`r` 開頭） |
 | `type`、`amount`、`note` | 類型（`expense`／`income`／`transfer`）、金額（台幣）、備註 |
-| `catId`、`bucketId` | 支出：分類（只能是個人罐子的分類）；`bucketId` 是建立時的罐子，產生時一律依分類**目前**所屬的罐子 |
+| `catId`、`bucketId` | 支出：分類（只能是個人罐子的分類，可以是子分類）；`bucketId` 是建立時的罐子，產生時一律依分類**目前**所屬的罐子（子分類是主分類目前的罐子） |
 | `mode`、`target` | 收入：`'pct'` 依每月計畫分配；`'one'` 全部放入 `target` |
 | `from`、`to` | 轉移：只能是個人罐子 |
 | `day` | 每月幾號（1～31）；該月沒有這一天時，在月底那天 |
@@ -251,7 +252,7 @@ flowchart TB
 | `type` | 其他欄位 |
 |---|---|
 | `income` | `mode`：`'pct'` 依每月計畫分配；`'one'` 全部放入 `target` |
-| `expense` | `catId`、`bucketId`；外幣支出另有外幣欄位（見下方） |
+| `expense` | `catId`、`bucketId`；外幣支出另有外幣欄位（見下方）。v50：選子分類時 `catId` 是子分類的 id，`bucketId` 是主分類的罐子；紀錄不另外存主分類 |
 | `transfer` | `from`、`to`（v36 起不能選共用罐；舊紀錄可能是 `sj:<jarId>`） |
 
 `id` 以 `sj:` 開頭的值代表共用罐（`isSJ()`、`sjId()`）。
@@ -282,7 +283,7 @@ flowchart TB
 | `fenguan-rptseen` | 回報者在這台裝置已看過的回報進度 `{reportId: sig}` |
 | `fenguan-dev` | 開發者模式是否開啟 |
 | `fenguan-setopen` | 設定頁展開的分區 |
-| `fenguan-catopen` | 支出分類展開的分組 |
+| `fenguan-catopen` | 支出分類展開的分組（罐子的 id 或 `sj:<jarId>`），以及展開子分類的主分類（`p:<分類 id>`，v50） |
 | `fenguan-memclosed` | 帳號與共用中收合的成員區塊 |
 | `fenguan-sumsort` | 月結算分類排行的排序方式 |
 | `fenguan-colors` | v28 的「最近使用」顏色，只在轉入「我的顏色」時讀取 |

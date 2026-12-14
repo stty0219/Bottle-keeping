@@ -48,6 +48,13 @@
 .cd .nt{min-width:0;overflow-wrap:anywhere}
 .cd .nt small{display:block;font-size:11px;color:var(--s-muted,var(--muted))}
 .cd .am{font-weight:600}
+/* v50 月結算：主分類展開後先列子分類的金額，紀錄前面標示子分類 */
+.csubs{padding:0 0 8px 36px}
+.csr{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;font-size:13px;border-top:1px solid var(--s-line,var(--line))}
+.csr .nm{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.csr .am{font-weight:600;white-space:nowrap}
+.csr .am small{margin-left:6px;font-weight:400;font-size:11px;color:var(--s-muted,var(--muted))}
+.cd .csn{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;font-size:11px;background:var(--s-line,var(--line));color:inherit}
 .cdmore{display:block;width:100%;margin-top:4px;padding:8px;border:0;background:none;color:var(--s-muted,var(--muted));font-size:13px}
 .jrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--s-line,var(--line))}
 .jrow .nm{font-weight:600;font-size:14px}

@@ -39,9 +39,10 @@ function emoTargetCat(){
 }
 function openEmoji(id,jid){
   emoTarget={id,jid:jid||null};const c=emoTargetCat();if(!c)return;
-  const cur=c.emoji;
+  const cur=c.emoji,p=!emoTarget.jid&&catParent(c); // v50: a sub-category without its own emoji uses its main category's
   const groups=EMOJI_GROUPS.map(([n,list])=>`<div class="emogrp">${n}</div><div class="emogrid">${list.map(e=>`<button data-action="emoset" data-e="${e}" aria-pressed="${e===cur}" aria-label="${e}">${e}</button>`).join('')}</div>`).join('');
-  openSheet(`<div class="emocur"><span>${esc(cur)}</span>選擇「${esc(c.name)}」的圖示</div>${groups}
+  const inherit=p?`<button class="ghost" style="width:100%;margin-top:10px" data-action="emoinherit" aria-pressed="${!cur}">沿用主分類的圖示（${esc(p.emoji)}）</button>`:'';
+  openSheet(`<div class="emocur"><span>${esc(p?catEmoji(c):cur)}</span>選擇「${esc(c.name)}」的圖示</div>${inherit}${groups}
     <div class="emogrp">清單裡沒有？</div>
     <div class="emocustom"><input type="text" id="emocustom" placeholder="用 emoji 鍵盤輸入一個" autocomplete="off" aria-label="自訂 emoji"><button class="gbtn" data-action="emocustom">使用</button></div>
     <p class="note" style="margin:6px 0 0">只會保留最後輸入的一個 emoji，文字會被忽略。</p>`);
@@ -59,6 +60,7 @@ function applyEmoji(e){
   if(emoTarget.jid)saveJarMeta(emoTarget.jid,['categories']);else persist();
   emoTarget=null;closeSheet();render();
 }
+function inheritEmoji(){const c=emoTargetCat();if(c&&catParent(c)){c.emoji='';persist()}emoTarget=null;closeSheet();render()} // v50
 function closeSheet(){
   const sh=document.getElementById('sheet'),sc=document.getElementById('scrim');
   sh.style.transition='';sh.style.transform='';sc.style.opacity='';
