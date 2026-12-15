@@ -106,7 +106,8 @@ document.addEventListener('click',e=>{
     case 'recresume':recResume(id);break;
     case 'recdel':recDelete(id);break;
     case 'recgo':closeSheet();tab=el.dataset.t==='list'?'list':'home';if(tab==='list'){listBucket='all';listMonth=curMonth();listCat=null;resetPie()}render();window.scrollTo(0,0);break;
-    case 'mshift':listMonth=shiftMonth(listMonth,+el.dataset.d);listCat=null;resetPie();render();break;
+    case 'mshift':goMonth(+el.dataset.d);break; // v51: same rule and animation as swiping
+    case 'mnow':goMonthTo(curMonth());break;
     case 'tolist':listBucket='all';tab='list';render();window.scrollTo(0,0);break;
     case 'pie':{const k=el.dataset.key;if(listBucket==='all'){listBucket=k;listCat=null;resetPie()}
       else if(!listCatRoot&&!isSJ(listBucket)&&catSubs(k).length){resetPie();listCatRoot=k;listCat=null} // v50: open a main category into its sub-categories
@@ -180,7 +181,7 @@ document.addEventListener('change',e=>{
   if(t.id==='importFile'&&t.files[0]){importData(t.files[0]);t.value='';return}
   if(t.id==='rptFile'){if(t.files&&t.files.length)rptAddFiles(t.files);t.value='';return}
   if(t.dataset.edit==='curadd'){addCurrency(t.value);return}
-  if(t.id==='lm'||t.id==='hm'){listMonth=t.value||curMonth();listCat=null;resetPie();render();return}
+  if(t.id==='mpick'){goMonthTo(monthClamp(t.value||curMonth()));return} // v51: 總覽與明細共用；不超過可切換的最遠月份
   if(t.dataset.edit==='bcarry'){const b=bucketById(t.dataset.id);if(b&&!isSave(b)){b.carry=t.checked;persist()}render();return} // spending jars only
   if(t.dataset.edit==='bgoal'){ // v44: empty or 0 = no goal; a new goal is judged afresh (render() → checkGoals())
     const b=bucketById(t.dataset.id);if(!b)return;

@@ -35,6 +35,7 @@ const CORE=[
   './js/views/home.js',
   './js/views/list.js',
   './js/calendar.js',
+  './js/month.js',
   './js/views/settings.js',
   './js/summary.js',
   './js/dev.js',
