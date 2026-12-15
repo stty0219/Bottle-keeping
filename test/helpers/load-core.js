@@ -25,6 +25,7 @@ const FILES = [
   'js/recurring.js',     // 固定收支（v47）：recurringDue()、recurringCheck()
   'js/views/home.js',    // saveView()、goalView()、checkGoals()
   'js/calendar.js',      // 日曆（v48）：calDaySpend()、calLevels()、calShort()、calColorOf()
+  'js/month.js',         // 月份切換（v51）：monthStep()、monthClamp()、monthSwipeDir()
   'js/summary.js',       // monthData()、gradeOf()
   'js/reorder.js',       // shelfPos()（sharedSpend()、jarsList() 會用到）
 ];

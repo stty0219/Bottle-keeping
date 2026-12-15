@@ -230,7 +230,7 @@ test('明細的日曆（v48）：切換、點日期、搜尋時暫時切回列�
     assert.ok(doc.querySelector('#view .cal'), '清除搜尋後回到日曆');
 
     // 其他月份：不預設選取
-    const m = doc.getElementById('lm');
+    const m = doc.getElementById('mpick');
     m.value = '2026-10'; fire(m, 'change');
     assert.equal(doc.querySelector('.cal-d.sel'), null);
     assert.ok(doc.getElementById('calDay').textContent.includes('點選日期查看紀錄'));
@@ -436,6 +436,126 @@ test('支出分類的子分類（v50）：記帳、圓餅圖展開、搜尋、�
     assert.match(subs[0], /^午餐\$120/);
     assert.match(subs[1], /^未細分\$50/);
     w.eval('closeSummary()');
+
+    assert.deepEqual(problems, [], '不應有錯誤');
+    assert.deepEqual(errlog(w), [], 'App 的錯誤紀錄應為空');
+  } finally {
+    w.close();
+  }
+});
+
+// v51 月份切換（#55）：總覽與明細共用同一個月份選擇器、左右滑動切換月份、排除區域、回到本月、月份範圍
+// 觸控事件用一般 Event 加上 touches／changedTouches（App 只讀 clientX／clientY）
+function swipe(w, el, x0, y0, x1, y1) {
+  assert.ok(el, '滑動的起點元素應存在');
+  const send = (type, touches, changed) => {
+    const e = new w.Event(type, { bubbles: true });
+    Object.defineProperty(e, 'touches', { value: touches });
+    Object.defineProperty(e, 'changedTouches', { value: changed });
+    el.dispatchEvent(e);
+  };
+  const a = [{ clientX: x0, clientY: y0 }], b = [{ clientX: x1, clientY: y1 }];
+  send('touchstart', a, a); send('touchmove', b, b); send('touchend', [], b);
+}
+
+test('月份切換（v51）：共用的月份選擇器、滑動切換、排除區域、回到本月、月份範圍', async () => {
+  const { window: w, problems } = await boot(sampleLedger());
+  try {
+    const doc = w.document, $ = s => doc.querySelector(s);
+    const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+    const label = () => $('#view .mnav .mtxt').textContent.trim();
+    const month = () => w.eval('listMonth');
+    const body = () => $('#view .mbody .total');
+
+    // 總覽：這個月不顯示「回到本月」；這個月就是最遠的月份，下個月的箭頭停用
+    assert.equal(label(), '2026 年 11 月');
+    assert.equal($('#view .mnow'), null);
+    assert.equal($('#view [data-action="mshift"][data-d="1"]').disabled, true);
+
+    // 已經在最遠的月份：往左滑不切換
+    swipe(w, body(), 300, 400, 150, 410);
+    assert.equal(month(), '2026-11');
+
+    // 往右滑：上一個月，顯示「回到本月」
+    swipe(w, body(), 100, 400, 250, 420);
+    assert.equal(month(), '2026-10');
+    assert.equal(label(), '2026 年 10 月');
+    assert.ok($('#view .mnow'));
+
+    // 不切換：水平距離不足、偏向垂直、從左側邊緣開始、從罐子列或紀錄列開始
+    swipe(w, body(), 100, 400, 150, 400);
+    swipe(w, body(), 100, 400, 200, 480);
+    swipe(w, body(), 10, 400, 200, 400);
+    swipe(w, $('#view .shelf .jarcol'), 300, 200, 100, 200);
+    swipe(w, $('#view li.swipe .tx'), 300, 500, 100, 500);
+    assert.equal(month(), '2026-10');
+
+    // 往左滑：下一個月；「回到本月」消失
+    swipe(w, body(), 300, 400, 150, 400);
+    assert.equal(month(), '2026-11');
+    assert.equal($('#view .mnow'), null);
+
+    // 箭頭
+    $('#view [data-action="mshift"][data-d="-1"]').click();
+    assert.equal(month(), '2026-10');
+
+    // 明細：維持同一個月份，使用同一個月份選擇器（原本的另一套已移除）
+    clickTab(w, 'list');
+    assert.equal(month(), '2026-10');
+    assert.equal(label(), '2026 年 10 月');
+    assert.equal(doc.querySelectorAll('#view .mnav').length, 1);
+    assert.equal($('#lm'), null);
+    assert.ok($('#view .mnow'));
+
+    // 明細的排除區域：紀錄列、圓餅圖
+    swipe(w, $('#listResults li.swipe .tx'), 300, 500, 100, 500);
+    swipe(w, $('#pieSvg'), 300, 300, 100, 300);
+    assert.equal(month(), '2026-10');
+
+    // 開著底部表單時不切換
+    $('.fab[data-action="open-add"]').click();
+    assert.ok(doc.documentElement.classList.contains('lock'));
+    swipe(w, $('#listResults'), 300, 300, 100, 300);
+    assert.equal(month(), '2026-10');
+    w.eval('closeSheet()');
+
+    // 明細的其他地方可以滑
+    swipe(w, $('#listResults'), 300, 300, 100, 300);
+    assert.equal(month(), '2026-11');
+
+    // 日曆檢視上可以滑
+    $('.vseg [data-v="cal"]').click();
+    swipe(w, $('#view .cal-d'), 100, 300, 300, 300);
+    assert.equal(month(), '2026-10');
+    assert.ok($('#view .cal'));
+
+    // 回到本月
+    $('#view .mnow').click();
+    assert.equal(month(), '2026-11');
+    assert.equal($('#view .mnow'), null);
+
+    // 原生月份選擇器：最遠到可切換的最遠月份，選到更遠的月份時改成最遠的月份
+    assert.equal($('#mpick').getAttribute('max'), '2026-11');
+    let p = $('#mpick'); p.value = '2026-09'; fire(p, 'change');
+    assert.equal(month(), '2026-09');
+    p = $('#mpick'); p.value = '2027-05'; fire(p, 'change');
+    assert.equal(month(), '2026-11');
+
+    // 搜尋所有月份時：結果和月份無關，不切換
+    $('.vseg [data-v="list"]').click();
+    const q = $('#lq'); q.value = '午餐'; fire(q, 'input');
+    $('[data-action="qall"]').click();
+    swipe(w, $('#listResults'), 100, 300, 300, 300);
+    assert.equal(month(), '2026-11');
+    $('[data-action="qall"]').click();
+    $('[data-action="qclear"]').click();
+    swipe(w, $('#listResults'), 100, 300, 300, 300);
+    assert.equal(month(), '2026-10', '關掉搜尋後可以滑');
+
+    // 設定頁不切換
+    clickTab(w, 'settings');
+    swipe(w, $('#view .sec'), 100, 300, 300, 300);
+    assert.equal(month(), '2026-10');
 
     assert.deepEqual(problems, [], '不應有錯誤');
     assert.deepEqual(errlog(w), [], 'App 的錯誤紀錄應為空');

@@ -9,13 +9,6 @@ function render(){
   updateBell(); // v47: pending recurring entries change with the records
 }
 
-function monthNav(){
-  const [y,m]=listMonth.split('-').map(Number);
-  const latest=horizon();
-  return `<div class="mnav"><button class="arr" data-action="mshift" data-d="-1" aria-label="上個月">‹</button>
-    <div class="mlabel">${y} 年 ${m} 月<input type="month" id="hm" value="${listMonth}" aria-label="選擇月份"></div>
-    <button class="arr" data-action="mshift" data-d="1" aria-label="下個月" ${listMonth>=latest?'disabled':''}>›</button></div>`;
-}
 const clamp01=v=>Math.max(0,Math.min(1,v));
 // water level: ratio 0–1. level(): 「空」 only when there was nothing to hold and nothing is left (running totals);
 // shareLevel(): 「空」 whenever nothing came in (this month's share, unchanged from before v43)
@@ -214,10 +207,10 @@ function homeView(){
   const isNow=listMonth===curMonth();
   const any=S.txns.length||shared.length;
   const empty=!any?`<div class="empty">先記一筆收入，錢會依計畫分進各個罐子。</div>`:'';
-  return `${cloudOn()?invitesHtml():''}${recPendingHtml()}${monthNav()}${listMonth<curMonth()?`<button class="sumbtn" data-action="summary">📊 查看 ${+listMonth.slice(5)} 月結算</button>`:''}<div class="shelf">${jars}${sjars}</div>
+  return `${cloudOn()?invitesHtml():''}${recPendingHtml()}${monthNav()}<div class="mbody">${listMonth<curMonth()?`<button class="sumbtn" data-action="summary">📊 查看 ${+listMonth.slice(5)} 月結算</button>`:''}<div class="shelf">${jars}${sjars}</div>
   <div class="total"><span>${isNow?'目前':'月底'}${shared.length?'我的罐子':'所有罐子'}合計</span><b class="num ${total<0?'neg':''}">${money(total)}</b></div>
   ${empty}
   ${any?`<div class="total" style="margin-top:0;border-top:0"><span>這個月支出</span><span class="num"><b>${money(own+sm.total)}</b>${spendNote}${fullNote}</span></div>
   <h2>這個月各罐</h2><div class="month-row">${monthRows}</div>
-  <h2>這個月的紀錄</h2>${items.length?`<ul class="txs">${items.slice(0,8).map(t=>rowOf(t,true)).join('')}</ul>${items.length>8?`<button class="more" data-action="tolist">查看這個月全部 ${items.length} 筆 ›</button>`:''}`:'<div class="empty">這個月還沒有紀錄。</div>'}`:''}`;
+  <h2>這個月的紀錄</h2>${items.length?`<ul class="txs">${items.slice(0,8).map(t=>rowOf(t,true)).join('')}</ul>${items.length>8?`<button class="more" data-action="tolist">查看這個月全部 ${items.length} 筆 ›</button>`:''}`:'<div class="empty">這個月還沒有紀錄。</div>'}`:''}</div>`;
 }

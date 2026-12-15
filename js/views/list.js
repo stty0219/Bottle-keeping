@@ -231,7 +231,7 @@ function listView(){
       const b=bucketById(id);return `<button class="chip" data-action="lb" data-b="${b.id}" aria-pressed="${listBucket===b.id}"><span class="dot" style="background:${b.color}"></span>${esc(b.name)}</button>`})).join('');
   if(isSJ(listBucket)&&!Cloud.jars[sjId(listBucket)])listBucket='all';
   return `${recPendingHtml()}<div style="display:grid;grid-template-columns:1fr;gap:12px">
-    <input type="month" id="lm" value="${listMonth}" aria-label="選擇月份">
+    ${monthNav()}
     ${viewSegHtml()}
     <div class="filters">${chips}</div>
     <div class="search"><div class="sbox ${listQuery?'':'empty'}" id="sbox">

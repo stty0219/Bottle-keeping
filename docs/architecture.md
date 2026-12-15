@@ -73,7 +73,7 @@ flowchart TB
 
 | 層 | 主要檔案 |
 |---|---|
-| 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`calendar.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
+| 事件與畫面 | `main.js`、`views/home.js`、`views/list.js`、`calendar.js`、`month.js`、`views/settings.js`、`summary.js`、`dev.js`、`sheet.js`、`entry.js`、`color.js`、`ui.js`、`reorder.js` |
 | 計算核心 | `calc.js`（評等在 `summary.js`）；外幣換算 `currency.js`（v46）；分類與子分類 `categories.js`（v50） |
 | 狀態與同步 | `state.js`、`cloud.js`、`shared-jars.js`、`account.js`、`report.js`；固定收支 `recurring.js`（v47） |
 | 平台 | `sw.js`、`config.js`、`changelog.js`、`notify.js`、`setup.js`、`init.js` |
@@ -90,7 +90,7 @@ icon-192.png / icon-512.png / apple-touch-icon.png
 css/
   base.css             配色變數（含深色模式）、版面、共用元件、分頁列、提示訊息、動態效果
   notify.css           通知鈴鐺與通知面板
-  home.css             總覽：罐子、各罐收支、拖拉排序、超支樣式
+  home.css             總覽：罐子、各罐收支、拖拉排序、超支樣式；總覽與明細共用的月份選擇器（v51）
   list.css             明細：紀錄列、月初結算、圓餅圖、搜尋、左滑刪除、列表／日曆切換與日曆（v48）
   sheet.css            底部表單：記帳、計算機鍵盤、分類面板、emoji 與顏色面板
   settings.css         設定頁
@@ -123,6 +123,7 @@ docs/                  專案文件
 | `views/home.js` | `render()`、總覽頁、儲蓄目標（`goalView()`、`checkGoals()`，v44）；以及明細與總覽共用的紀錄清單 `monthItems()`、`jarSpendItems()`、`sharedExpenseItems()` |
 | `views/list.js` | 明細頁：紀錄列、月初結算、本月超支墊付、圓餅圖（v50：點有子分類的主分類展開子分類 `listCatRoot`）、搜尋（v50：備註與分類名稱 `searchText()`） |
 | `calendar.js` | 明細的日曆（v48）：每日一般支出 `calDaySpend()`、四個等級 `calLevels()`、金額簡寫 `calShort()`、日曆顏色 `calColorOf()`（這四個是純函式，見 [calculation-rules.md](calculation-rules.md#12-明細的日曆v48)）；列表／日曆切換、日曆與選取日的紀錄 |
+| `month.js` | 月份切換（v51）：總覽與明細共用的月份選擇器 `monthNav()`（‹ 年月 ›、原生月份選擇、「回到本月」）；兩頁共用 `listMonth`。純函式 `monthStep()`（不超過 `horizon()`）、`monthClamp()`、滑動判斷 `monthSwipeDir()`；排除區域 `swipeBlocked()`；切換與動畫 `goMonth()`、`goMonthTo()`。見下方[切換月份](#切換月份v51) |
 | `views/settings.js` | 設定頁（分區展開狀態、支出分類分組；v50：子分類的展開與刪除主分類時的詢問 `openCatDelete()`） |
 | `summary.js` | 月結算畫面、評等、結算風格 `THEMES`、`migrateTheme()`；v50：分類排行依主分類，展開後先列子分類 |
 | `dev.js` | 開發者選項（連點設定頁的版本號 7 次開啟）：評等條件、結算風格、更新紀錄、回報管理 |
@@ -143,7 +144,7 @@ docs/                  專案文件
 ```
 firebase-config.js → Firebase SDK（app、auth、firestore compat）
 → js/config.js → changelog.js → state.js → cloud.js → shared-jars.js → account.js
-→ setup.js → notify.js → init.js → calc.js → categories.js → currency.js → recurring.js → views/home.js → views/list.js → calendar.js
+→ setup.js → notify.js → init.js → calc.js → categories.js → currency.js → recurring.js → views/home.js → views/list.js → calendar.js → month.js
 → views/settings.js → summary.js → dev.js → report.js → sheet.js → color.js
 → entry.js → ui.js → reorder.js → main.js
 ```
@@ -428,6 +429,18 @@ sequenceDiagram
 - **記帳表單「設為固定收支」**（只在新增時）：每月幾號預設是這筆的日期，`startMonth` 是這筆的月份，這筆就是當月那一筆（固定 id）；儲存後立刻補上中間到本月已到期的月份，表單會先提示是哪些月份。外幣支出與共用罐的分類不能設為固定收支。
 - **鈴鐺**：「本月已自動記入 N 筆固定收支」（`recAuto` 且 `ts` 晚於 `fenguan-recseen`，打開通知面板後清除；不全是本月的時候不加「本月」），以及「有 N 筆固定收支待確認」。
 - **舊版裝置**：v46 刪除固定收支產生的紀錄時不會加入 `recurringSkips`，新版裝置下次會再產生；所有裝置都要更新到 v47。v46 編輯這類紀錄時會遺失 `recurringId`，但 id 不變，不會重複產生。
+
+---
+
+## 切換月份（v51）
+
+總覽與明細使用同一個月份選擇器 `monthNav()`，共用 `listMonth`，切換分頁時維持同一個月份。箭頭、「回到本月」、原生月份選擇器與滑動都經過 `goMonth()`／`goMonthTo()`。
+
+- **範圍**：往後最多到 `horizon()`（和共用罐撥款相同的最遠月份），往前沒有限制。原生選擇器設 `max`，選到更遠的月份時改成最遠的月份（`monthClamp()`）。
+- **滑動判斷 `monthSwipeDir({x0, dx, dy, blocked})`**（純函式）：水平位移超過 60px、且至少是垂直位移的 1.5 倍才切換；起點在螢幕最左側 20px 內（iPhone 的返回手勢）不判斷。往左滑是下一個月，往右滑是上一個月。
+- **排除 `swipeBlocked()`**：不在總覽或明細、有覆蓋畫面（`lockScroll()` 加上的 `html.lock`：底部表單、通知面板、月結算、開發者選項）、正在拖拉排序、明細「所有月份」搜尋中；或起點在罐子列 `.shelf`、紀錄列 `li.swipe`、圓餅圖 `#pieSvg`、輸入框上。日曆檢視不排除。
+- **事件**：被動的 `touchstart`／`touchend`，放開手指時才判斷，移動中不攔截，所以上下捲動不受影響；兩指觸控不判斷。只支援觸控，電腦上用箭頭。
+- **動畫**：只有隨月份變動的內容會動（總覽的 `.mbody`、明細的 `#listResults`），月份選擇器不動。標準：舊內容往滑動方向滑出、新內容從另一側滑入（各約 0.1 秒，Web Animations API）；減少：淡出淡入；關閉：直接切換。已在最遠月份時往左滑，內容回彈 16px（只有標準）。動畫中再切換時，先完成上一次的切換。`#view` 設 `overflow-x:clip`，避免滑出的內容產生左右捲動。
 
 ---
 

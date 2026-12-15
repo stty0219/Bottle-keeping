@@ -27,8 +27,12 @@ h2{font-size:15px;margin:26px 0 10px;font-weight:700}
 .mnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
 .mnav button.arr{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;width:42px;height:40px;font-size:18px}
 .mnav button.arr:disabled{opacity:.3}
-.mlabel{position:relative;font-weight:700;font-size:18px;text-align:center;flex:1}
-.mlabel input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.mlabel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 8px;font-weight:700;font-size:18px;text-align:center;flex:1;min-width:0}
+.mtxt{position:relative;white-space:nowrap}
+.mtxt input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.mnav button.mnow{border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+/* v51 滑動切換月份：滑出畫面的內容不產生左右捲動 */
+#view{overflow-x:clip}
 .more{display:block;width:100%;margin-top:10px;text-align:center;background:none;border:0;color:var(--muted);font-size:14px;padding:10px}
 
 /* 拖拉排序（總覽長按） */
